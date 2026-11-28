@@ -54,6 +54,8 @@ export default function Home() {
   }, []);
   useEffect(() => {
     window.Telegram?.WebApp?.ready(); window.Telegram?.WebApp?.expand();
+    // refresh waits for the network response before updating state.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void refresh();
     let checking = false;
     const checkReminders = async () => {
@@ -110,12 +112,12 @@ export default function Home() {
     } catch (e) { setError(e instanceof Error ? e.message : "Не удалось перенести задачи"); }
     finally { setImporting(false); }
   };
-  const effectiveKey = (task: Task) => {
+  const effectiveKey = useCallback((task: Task) => {
     const own = deadlineKey(task);
     const childKeys = tasks.filter(t => t.parentId === task.id && !t.completed).map(deadlineKey).filter((key): key is string => Boolean(key));
     return [own, ...childKeys].filter((key): key is string => Boolean(key)).sort()[0] ?? null;
-  };
-  const roots = useMemo(() => tasks.filter(t => !t.parentId).sort((a,b) => (effectiveKey(a) ?? "9999").localeCompare(effectiveKey(b) ?? "9999") || a.priority - b.priority || a.createdAt.localeCompare(b.createdAt)), [tasks]);
+  }, [tasks]);
+  const roots = useMemo(() => tasks.filter(t => !t.parentId).sort((a,b) => (effectiveKey(a) ?? "9999").localeCompare(effectiveKey(b) ?? "9999") || a.priority - b.priority || a.createdAt.localeCompare(b.createdAt)), [tasks, effectiveKey]);
   const children = (id: string) => tasks.filter(t => t.parentId === id).sort((a,b) => Number(a.completed) - Number(b.completed) || sortTasks(a,b));
   const active = roots.filter(t => !t.completed);
   const done = roots.filter(t => t.completed);

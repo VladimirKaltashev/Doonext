@@ -2,6 +2,7 @@ import { and, eq, isNotNull, isNull, or } from "drizzle-orm";
 import { env } from "cloudflare:workers";
 import { getDb } from "../db";
 import { reminderSettings, tasks } from "../db/schema";
+import { globalReminderTime, matchesReminderScope, reminderIsDue, reminderTime } from "./reminder-rules";
 
 export type ReminderTask = typeof tasks.$inferSelect;
 const APP_URL = "https://telegram-zadachi-vlad-2026.vladongold.chatgpt.site/";
@@ -14,28 +15,6 @@ function deadlineLabel(task: ReminderTask, now: Date) {
   const formatter = new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Moscow", day: "numeric", month: "long" });
   const year = task.dueDate.slice(0, 4) === new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Moscow", year: "numeric" }).format(now) ? "" : ` ${task.dueDate.slice(0, 4)}`;
   return `${formatter.format(date)}${year}${task.dueTime ? `, ${task.dueTime}` : ""}`;
-}
-
-// The current app displays times in the owner's Moscow timezone.
-export function reminderTime(task: Pick<ReminderTask, "dueDate" | "dueTime" | "remindMinutes" | "remindAt">) {
-  if (task.remindAt) {
-    const sendAt = Date.parse(task.remindAt);
-    return Number.isFinite(sendAt) ? { deadline: null, sendAt } : null;
-  }
-  if (!task.dueDate || !task.remindMinutes) return null;
-  const deadline = Date.parse(`${task.dueDate}T${task.dueTime ?? "23:59"}:00+03:00`);
-  if (!Number.isFinite(deadline)) return null;
-  return { deadline, sendAt: deadline - task.remindMinutes * 60_000 };
-}
-
-function globalReminderTime(task: ReminderTask, leadMinutes: number) {
-  if (!task.dueDate) return null;
-  const deadline = Date.parse(`${task.dueDate}T${task.dueTime ?? "23:59"}:00+03:00`);
-  return Number.isFinite(deadline) ? { deadline, sendAt: deadline - leadMinutes * 60_000 } : null;
-}
-
-function isUrgent(task: ReminderTask, tomorrow: string) {
-  return task.priority === 0 || Boolean(task.parentId && task.priority === 1 && task.dueDate && task.dueDate <= tomorrow);
 }
 
 export async function processReminders(now = new Date(), userId?: string) {
@@ -52,11 +31,11 @@ export async function processReminders(now = new Date(), userId?: string) {
   let failed = 0;
   for (const task of pending) {
     const setting = settingsByUser.get(task.userId);
-    if (setting?.scope === "off" || (setting?.scope === "urgent" && !isUrgent(task, tomorrow)) || (setting?.scope === "urgent_important" && !isUrgent(task, tomorrow) && task.priority !== 1)) continue;
+    if (!matchesReminderScope(task, setting?.scope, tomorrow)) continue;
     const useDeadlineRule = Boolean(setting && task.dueDate);
     const time = useDeadlineRule ? globalReminderTime(task, setting!.leadMinutes) : reminderTime(task);
     // A delayed scheduler should still deliver recent reminders instead of silently losing them.
-    if (!time || now.getTime() < time.sendAt || now.getTime() - time.sendAt > 24 * 60 * 60_000 || (useDeadlineRule && time.deadline && now.getTime() >= time.deadline)) continue;
+    if (!reminderIsDue(time, now.getTime(), useDeadlineRule)) continue;
     const claimedAt = now.toISOString();
     const unchangedReminder = useDeadlineRule
       ? and(eq(tasks.dueDate, task.dueDate!), task.dueTime ? eq(tasks.dueTime, task.dueTime) : isNull(tasks.dueTime), eq(tasks.priority, task.priority), task.parentId ? eq(tasks.parentId, task.parentId) : isNull(tasks.parentId))

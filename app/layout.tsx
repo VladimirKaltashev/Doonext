@@ -13,7 +13,10 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="ru" suppressHydrationWarning>
-      <head><script src="https://telegram.org/js/telegram-web-app.js"></script></head>
+      <head>{/* The Telegram SDK must be available before the Mini App initializes. */}
+        {/* eslint-disable-next-line @next/next/no-sync-scripts */}
+        <script src="https://telegram.org/js/telegram-web-app.js"></script>
+      </head>
       <body className="antialiased">{children}</body>
     </html>
   );

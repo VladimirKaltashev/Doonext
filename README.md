@@ -26,6 +26,12 @@ npm run dev
 
 For a production build, run `npm run build`. D1 and Telegram features require bindings and environment variables configured for the hosting environment. Do not commit `.env` files, bot tokens, webhook secrets, migration codes, or task exports.
 
+## Tests and delivery
+
+Run `npm test`, `npm run lint`, `npm run db:check`, `npm run build`, and `npm run typecheck` before publishing. Tests cover Moscow dates, typed deadlines, reminder timing, and priority filters. `db:check` verifies the migration history and fails if the schema would generate an uncommitted migration.
+
+GitHub Actions runs these checks on pull requests and pushes to `main`. A passing `main` build is saved as a `doonext-build-<commit>` artifact with the built site and migrations. Production is hosted by Sites with a separate source repository and short-lived publication credentials, so the GitHub workflow prepares a verified build but does not automatically deploy it to the current production URL. Publish through the Sites workflow after the checks pass.
+
 ## Telegram setup
 
 The bot webhook is implemented at `/api/telegram/webhook`. Set `TELEGRAM_BOT_ID`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, and `REMINDER_JOB_SECRET` in the hosting environment, then register the deployed HTTPS webhook with Telegram. The reminder job checks that Telegram delivers both `message` and `callback_query` updates and repairs the webhook subscription when needed. Store the token and secrets as hosting secrets, never in Git. The Mini App verifies Telegram `initData` on the server before accessing tasks. Tasks are stored in Cloudflare D1, scoped to the Telegram user ID.

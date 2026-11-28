@@ -4,7 +4,7 @@ interface Env {
 
 const REMINDER_URL = "https://telegram-zadachi-vlad-2026.vladongold.chatgpt.site/api/jobs/reminders";
 
-export default {
+const worker = {
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil((async () => {
       const response = await fetch(REMINDER_URL, {
@@ -18,3 +18,5 @@ export default {
     })());
   },
 };
+
+export default worker;
