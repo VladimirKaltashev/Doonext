@@ -1,8 +1,9 @@
 import { env } from "cloudflare:workers";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { getDb } from "../../../../db";
-import { reminderSettings } from "../../../../db/schema";
-import { listTasks } from "../../../../lib/tasks";
+import { botTaskDrafts, reminderSettings } from "../../../../db/schema";
+import { displayDueDate, parseChatDate, quickDueDate, type QuickDate } from "../../../../lib/bot-task-dates";
+import { createTask, listTasks } from "../../../../lib/tasks";
 
 const appUrl = "https://telegram-zadachi-vlad-2026.vladongold.chatgpt.site";
 
@@ -23,9 +24,30 @@ type ActiveScope = Exclude<Scope, "off">;
 const keyboard = { keyboard: [[{ text: "Открыть задачи", web_app: { url: appUrl } }, { text: "Настроить" }], [{ text: "Ближайшие сроки" }]], resize_keyboard: true, is_persistent: true };
 const leadOptions = [[5, "5 мин"], [15, "15 мин"], [30, "30 мин"], [60, "1 час"], [180, "3 часа"], [1440, "1 день"]] as const;
 const scopeLabels: Record<Scope, string> = { all: "Все", urgent: "Срочные", urgent_important: "Срочные + важные", off: "Выключить напоминания" };
+const quickDates = [["today", "Сегодня"], ["tomorrow", "Завтра"], ["after", "Послезавтра"], ["week", "Через неделю"], ["month", "Через месяц"], ["custom", "Другая дата"], ["none", "Без срока"]] as const;
 
 function send(chatId: number, text: string, replyMarkup: object = keyboard) {
   return Response.json({ method: "sendMessage", chat_id: chatId, text, reply_markup: replyMarkup });
+}
+
+function edit(chatId: number, messageId: number, text: string, replyMarkup?: object) {
+  return Response.json({ method: "editMessageText", chat_id: chatId, message_id: messageId, text, ...(replyMarkup ? { reply_markup: replyMarkup } : {}) });
+}
+
+function dateMarkup(draftId: string) {
+  const button = ([code, label]: typeof quickDates[number]) => ({ text: label, callback_data: `task:${code}:${draftId}` });
+  return { inline_keyboard: [quickDates.slice(0, 2).map(button), quickDates.slice(2, 4).map(button), quickDates.slice(4, 6).map(button), quickDates.slice(6).map(button)] };
+}
+
+async function getDraft(userId: string) {
+  const [draft] = await getDb().select().from(botTaskDrafts).where(eq(botTaskDrafts.userId, userId));
+  return draft;
+}
+
+async function startDraft(chatId: number, userId: string, title: string) {
+  const draft = { userId, id: crypto.randomUUID(), title, stage: "choosing_date" as const, createdAt: new Date().toISOString() };
+  await getDb().insert(botTaskDrafts).values(draft).onConflictDoUpdate({ target: botTaskDrafts.userId, set: draft });
+  return send(chatId, `Когда выполнить «${title}»?`, dateMarkup(draft.id));
 }
 
 async function getSetting(userId: string) {
@@ -85,6 +107,50 @@ export async function POST(request: Request) {
   if (callback?.id && callback.from?.id && callback.message?.chat?.type === "private" && callback.message.chat.id === callback.from.id && callback.message.message_id) {
     const userId = `tg:${callback.from.id}`;
     const data = callback.data ?? "";
+    const taskMatch = /^task:(today|tomorrow|after|week|month|custom|none|back|cancel):([0-9a-f-]{36})$/.exec(data);
+    if (taskMatch) {
+      const [, action, draftId] = taskMatch;
+      const chatId = callback.message.chat.id;
+      const messageId = callback.message.message_id;
+      try {
+        const draft = await getDraft(userId);
+        if (!draft || draft.id !== draftId) {
+          await answerCallback(callback.id, "Это старый выбор. Отправьте задачу ещё раз.");
+          return new Response(null, { status: 200 });
+        }
+        if (action === "cancel") {
+          await getDb().delete(botTaskDrafts).where(and(eq(botTaskDrafts.userId, userId), eq(botTaskDrafts.id, draftId)));
+          await answerCallback(callback.id);
+          return edit(chatId, messageId, "Добавление отменено.");
+        }
+        if (action === "custom") {
+          await getDb().update(botTaskDrafts).set({ stage: "custom_date" }).where(and(eq(botTaskDrafts.userId, userId), eq(botTaskDrafts.id, draftId)));
+          await answerCallback(callback.id);
+          return edit(chatId, messageId, `«${draft.title}»\n\nНапишите дату сообщением: 14.12 или 14.12.2026`, { inline_keyboard: [[{ text: "← Назад", callback_data: `task:back:${draftId}` }, { text: "Отмена", callback_data: `task:cancel:${draftId}` }]] });
+        }
+        if (action === "back") {
+          await getDb().update(botTaskDrafts).set({ stage: "choosing_date" }).where(and(eq(botTaskDrafts.userId, userId), eq(botTaskDrafts.id, draftId)));
+          await answerCallback(callback.id);
+          return edit(chatId, messageId, `Когда выполнить «${draft.title}»?`, dateMarkup(draftId));
+        }
+        const [claimed] = await getDb().delete(botTaskDrafts).where(and(eq(botTaskDrafts.userId, userId), eq(botTaskDrafts.id, draftId), eq(botTaskDrafts.stage, "choosing_date"))).returning();
+        if (!claimed) {
+          await answerCallback(callback.id, "Сначала выберите дату или вернитесь назад.");
+          return new Response(null, { status: 200 });
+        }
+        const dueDate = quickDueDate(action as QuickDate);
+        try { await createTask(userId, { title: claimed.title, dueDate }); }
+        catch (error) {
+          await getDb().insert(botTaskDrafts).values(claimed).onConflictDoNothing();
+          throw error;
+        }
+        await answerCallback(callback.id);
+        return edit(chatId, messageId, `Добавлено: ${claimed.title}\nСрок: ${displayDueDate(dueDate)}`);
+      } catch {
+        await answerCallback(callback.id, "Не удалось добавить задачу. Попробуйте ещё раз.");
+        return new Response(null, { status: 200 });
+      }
+    }
     const scopeMatch = /^reminders:scope:(all|urgent|urgent_important|off)$/.exec(data);
     const leadMatch = /^reminders:lead:(all|urgent|urgent_important):(5|15|30|60|180|1440)$/.exec(data);
     if (data === "reminders:show" || scopeMatch || leadMatch || /^reminders:lead:(5|15|30|60|180|1440)$/.test(data)) {
@@ -122,7 +188,7 @@ export async function POST(request: Request) {
   const message = update.message;
   if (message?.chat?.type !== "private" || !message.chat.id || !message.from?.id) return new Response(null, { status: 200 });
   const command = message.text?.trim() ?? "";
-  if (/^\/(start|help)(?:@\w+)?(?:\s|$)/.test(command)) return send(message.chat.id, "Открыть задачи или настроить напоминания можно кнопками ниже.");
+  if (/^\/(start|help)(?:@\w+)?(?:\s|$)/.test(command)) return send(message.chat.id, "Напишите задачу сообщением — я спрошу срок. Открыть список и настроить напоминания можно кнопками ниже.");
   if (command === "Настроить" || /^\/settings(?:@\w+)?(?:\s|$)/.test(command)) {
     try { return await settingsMessage(message.chat.id, `tg:${message.from.id}`); }
     catch { return send(message.chat.id, "Не удалось открыть настройки. Попробуйте ещё раз."); }
@@ -143,5 +209,27 @@ export async function POST(request: Request) {
     } catch { return send(message.chat.id, "Не удалось загрузить сроки. Попробуйте ещё раз."); }
   }
   if (command === "Задачи") return send(message.chat.id, "Задачи", { inline_keyboard: [[{ text: "Открыть задачи", web_app: { url: appUrl } }, { text: "Настроить", callback_data: "reminders:show" }]] });
-  return new Response(null, { status: 200 });
+  const userId = `tg:${message.from.id}`;
+  if (/^\/cancel(?:@\w+)?(?:\s|$)/.test(command)) {
+    try { await getDb().delete(botTaskDrafts).where(eq(botTaskDrafts.userId, userId)); return send(message.chat.id, "Добавление отменено."); }
+    catch { return send(message.chat.id, "Не удалось отменить. Попробуйте ещё раз."); }
+  }
+  if (!command || command.startsWith("/")) return new Response(null, { status: 200 });
+  try {
+    const draft = await getDraft(userId);
+    if (draft?.stage === "custom_date") {
+      const dueDate = parseChatDate(command);
+      if (!dueDate) return send(message.chat.id, "Не понял дату. Напишите, например, 14.12 или 14.12.2026. Для отмены — /cancel.");
+      const [claimed] = await getDb().delete(botTaskDrafts).where(and(eq(botTaskDrafts.userId, userId), eq(botTaskDrafts.id, draft.id), eq(botTaskDrafts.stage, "custom_date"))).returning();
+      if (!claimed) return send(message.chat.id, "Отправьте название задачи ещё раз.");
+      try { await createTask(userId, { title: claimed.title, dueDate }); }
+      catch (error) {
+        await getDb().insert(botTaskDrafts).values(claimed).onConflictDoNothing();
+        throw error;
+      }
+      return send(message.chat.id, `Добавлено: ${claimed.title}\nСрок: ${displayDueDate(dueDate)}`);
+    }
+    if (command.length > 240) return send(message.chat.id, "Название слишком длинное. Сократите его до 240 символов.");
+    return await startDraft(message.chat.id, userId, command);
+  } catch { return send(message.chat.id, "Не удалось добавить задачу. Попробуйте ещё раз."); }
 }

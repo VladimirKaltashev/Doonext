@@ -30,3 +30,11 @@ export const reminderSettings = sqliteTable("reminder_settings", {
   leadMinutes: integer("lead_minutes").notNull(),
   updatedAt: text("updated_at").notNull(),
 });
+
+export const botTaskDrafts = sqliteTable("bot_task_drafts", {
+  userId: text("user_id").primaryKey(),
+  id: text("id").notNull(),
+  title: text("title").notNull(),
+  stage: text("stage", { enum: ["choosing_date", "custom_date"] }).notNull(),
+  createdAt: text("created_at").notNull(),
+});
