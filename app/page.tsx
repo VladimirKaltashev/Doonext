@@ -121,6 +121,7 @@ export default function Home() {
   const children = (id: string) => tasks.filter(t => t.parentId === id).sort((a,b) => Number(a.completed) - Number(b.completed) || sortTasks(a,b));
   const active = roots.filter(t => !t.completed);
   const done = roots.filter(t => t.completed);
+  const doneChildren = tasks.filter(t => t.parentId && t.completed).sort((a,b) => (b.completedAt ?? "").localeCompare(a.completedAt ?? "") || a.title.localeCompare(b.title));
   const [clock, setClock] = useState(() => new Date());
   useEffect(() => { const timer = setInterval(() => setClock(new Date()), 60000); return () => clearInterval(timer); }, []);
   const current = dateKey(clock);
@@ -151,8 +152,9 @@ export default function Home() {
     }));
   }, [tasks]);
   const shownHistory = selectedHistoryDay ? historyDays.filter(group => group.day === selectedHistoryDay) : historyDays;
-  const row = (task: Task, child = false) => {
-    const sub = child ? [] : children(task.id);
+  const row = (task: Task, child = false, footer = false) => {
+    const allSub = child ? [] : children(task.id);
+    const sub = allSub.filter(t => !t.completed);
     return <div className={`task-block ${task.completed ? "is-done" : ""}`} key={task.id}>
       <div className={`task-row ${child ? "sub-row" : ""}`}>
         <button className={`check-button ${task.completed ? "checked" : ""}`} aria-label={task.completed ? "Вернуть задачу" : "Выполнить задачу"} onClick={() => void toggle(task, "completed")}>{task.completed && <Check size={15} strokeWidth={3}/>}</button>
@@ -162,7 +164,8 @@ export default function Home() {
           {!task.completed && importanceOf(task) === 1 && <span className="high">Важная</span>}
           {!task.completed && importanceOf(task) === 3 && <span className="low">Низкая</span>}
           {!task.completed && isUrgent(task, tomorrow) && <span className="urgent-label">Срочно</span>}
-          {sub.length > 0 && <span>{sub.filter(t => t.completed).length}/{sub.length} подзадач</span>}
+          {footer && task.parentId && <span>из {tasks.find(parent => parent.id === task.parentId)?.title ?? "главной задачи"}</span>}
+          {allSub.length > 0 && <span>{allSub.length - sub.length}/{allSub.length} подзадач</span>}
         </span></button>
         <button className={`focus-button ${task.inProgress ? "on" : ""}`} onClick={() => void toggle(task, "inProgress")} aria-label={task.inProgress ? "Убрать из работы" : "Взять в работу"}>{task.inProgress ? "В работе" : "В работу"}</button>
       </div>
@@ -181,8 +184,8 @@ export default function Home() {
         {!shownHistory.length && <div className="empty">{selectedHistoryDay ? "В этот день задач нет" : "Пока нет выполненных задач"}</div>}
       </div> : <div className="task-list">
         {buckets.filter(b => b.items.length).map(bucket => <section className="bucket" key={bucket.name}><h2 className={bucket.tone}>{bucket.name}</h2><div className="bucket-body">{bucket.items.map(t => row(t))}</div></section>)}
-        {!visible.length && !done.length && <div className="empty">Нет задач</div>}
-        {done.length > 0 && <section className="bucket completed-bucket"><h2>Выполнено</h2><div className="bucket-body">{done.map(t => row(t))}</div></section>}
+        {!visible.length && !done.length && !doneChildren.length && <div className="empty">Нет задач</div>}
+        {(done.length > 0 || doneChildren.length > 0) && <section className="bucket completed-bucket"><h2>Выполнено</h2><div className="bucket-body">{done.map(t => row(t))}{doneChildren.map(t => row(t, true, true))}</div></section>}
         {canImport && <button className="secondary-button import-button" onClick={() => setImportDialog(true)}>Перенести</button>}
       </div>}
     </main>
