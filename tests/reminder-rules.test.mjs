@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { globalReminderTime, isUrgent, matchesReminderScope, reminderIsDue, reminderTime } from "../lib/reminder-rules.ts";
+import { dateOnlyReminderTime, globalReminderTime, isDaytimeInMoscow, isUrgent, matchesReminderScope, reminderIsDue, reminderTime } from "../lib/reminder-rules.ts";
 
 const task = { dueDate: "2026-11-29", dueTime: "20:00", remindMinutes: null, remindAt: null, priority: 2, parentId: null };
 
@@ -14,6 +14,26 @@ test("global reminders use the selected lead time in Moscow", () => {
     sendAt: Date.parse("2026-11-28T20:59:00Z"),
   });
   assert.equal(globalReminderTime({ dueDate: null, dueTime: null }, 60), null);
+});
+
+test("date-only tasks remind the previous afternoon in Moscow", () => {
+  const dateOnly = { dueDate: "2026-11-29" };
+  assert.deepEqual(dateOnlyReminderTime(dateOnly), {
+    deadline: Date.parse("2026-11-29T20:59:00Z"),
+    sendAt: Date.parse("2026-11-28T12:00:00Z"),
+  });
+  assert.equal(dateOnlyReminderTime(dateOnly, 840)?.sendAt, Date.parse("2026-11-28T11:00:00Z"));
+  assert.equal(dateOnlyReminderTime({ dueDate: null }), null);
+  assert.equal(dateOnlyReminderTime(dateOnly, 1440), null);
+});
+
+test("date-only catch-up avoids Moscow night hours", () => {
+  assert.equal(isDaytimeInMoscow(new Date("2026-11-28T05:59:00Z")), false);
+  assert.equal(isDaytimeInMoscow(new Date("2026-11-28T06:00:00Z")), true);
+  assert.equal(isDaytimeInMoscow(new Date("2026-11-28T16:59:00Z")), true);
+  assert.equal(isDaytimeInMoscow(new Date("2026-11-28T17:00:00Z")), false);
+  const window = dateOnlyReminderTime({ dueDate: "2026-11-29" });
+  assert.equal(reminderIsDue(window, Date.parse("2026-11-29T06:00:00Z"), true), true);
 });
 
 test("legacy exact reminders take precedence over a task lead time", () => {

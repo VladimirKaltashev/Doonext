@@ -2,7 +2,7 @@ import { and, eq, isNotNull, isNull, or } from "drizzle-orm";
 import { env } from "cloudflare:workers";
 import { getDb } from "../db";
 import { reminderSettings, tasks } from "../db/schema";
-import { globalReminderTime, matchesReminderScope, reminderIsDue, reminderTime } from "./reminder-rules";
+import { dateOnlyReminderTime, globalReminderTime, isDaytimeInMoscow, matchesReminderScope, reminderIsDue, reminderTime } from "./reminder-rules";
 
 export type ReminderTask = typeof tasks.$inferSelect;
 const APP_URL = "https://telegram-zadachi-vlad-2026.vladongold.chatgpt.site/";
@@ -32,13 +32,15 @@ export async function processReminders(now = new Date(), userId?: string) {
   for (const task of pending) {
     const setting = settingsByUser.get(task.userId);
     if (!matchesReminderScope(task, setting?.scope, tomorrow)) continue;
-    const useDeadlineRule = Boolean(setting && task.dueDate);
-    const time = useDeadlineRule ? globalReminderTime(task, setting!.leadMinutes) : reminderTime(task);
+    const useDateOnlyRule = Boolean(task.dueDate && !task.dueTime && (setting || (task.remindMinutes && !task.remindAt)));
+    const useDeadlineRule = Boolean(setting && task.dueDate && task.dueTime);
+    const time = useDateOnlyRule ? dateOnlyReminderTime(task, setting?.dateOnlyMinutes ?? 900)
+      : useDeadlineRule ? globalReminderTime(task, setting!.leadMinutes) : reminderTime(task);
     // A delayed scheduler should still deliver recent reminders instead of silently losing them.
-    if (!reminderIsDue(time, now.getTime(), useDeadlineRule)) continue;
+    if (!reminderIsDue(time, now.getTime(), useDateOnlyRule || useDeadlineRule) || (useDateOnlyRule && !isDaytimeInMoscow(now))) continue;
     const claimedAt = now.toISOString();
-    const unchangedReminder = useDeadlineRule
-      ? and(eq(tasks.dueDate, task.dueDate!), task.dueTime ? eq(tasks.dueTime, task.dueTime) : isNull(tasks.dueTime), eq(tasks.priority, task.priority), task.parentId ? eq(tasks.parentId, task.parentId) : isNull(tasks.parentId))
+    const unchangedReminder = useDateOnlyRule || useDeadlineRule
+      ? and(eq(tasks.dueDate, task.dueDate!), task.dueTime ? eq(tasks.dueTime, task.dueTime) : isNull(tasks.dueTime), eq(tasks.priority, task.priority), task.parentId ? eq(tasks.parentId, task.parentId) : isNull(tasks.parentId), !setting ? isNull(tasks.remindAt) : undefined)
       : task.remindAt
       ? eq(tasks.remindAt, task.remindAt)
       : and(isNull(tasks.remindAt), eq(tasks.dueDate, task.dueDate!), task.dueTime ? eq(tasks.dueTime, task.dueTime) : isNull(tasks.dueTime), eq(tasks.remindMinutes, task.remindMinutes!));
@@ -46,7 +48,7 @@ export async function processReminders(now = new Date(), userId?: string) {
     if (!claimed) continue;
     try {
       const deadline = deadlineLabel(task, now);
-      const text = `${!useDeadlineRule && task.remindAt ? "⏰ Напоминание" : "⏳ Скоро срок"}\n\n<b>${escapeHtml(task.title)}</b>${deadline ? `\nСрок: ${deadline}` : ""}`;
+      const text = `${!useDateOnlyRule && !useDeadlineRule && task.remindAt ? "⏰ Напоминание" : "⏳ Скоро срок"}\n\n<b>${escapeHtml(task.title)}</b>${deadline ? `\nСрок: ${deadline}` : ""}`;
       const response = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

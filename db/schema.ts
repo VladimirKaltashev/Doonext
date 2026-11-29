@@ -28,6 +28,7 @@ export const reminderSettings = sqliteTable("reminder_settings", {
   userId: text("user_id").primaryKey(),
   scope: text("scope", { enum: ["all", "urgent", "urgent_important", "off"] }).notNull(),
   leadMinutes: integer("lead_minutes").notNull(),
+  dateOnlyMinutes: integer("date_only_minutes").notNull().default(900),
   updatedAt: text("updated_at").notNull(),
 });
 

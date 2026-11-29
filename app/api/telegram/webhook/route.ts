@@ -23,6 +23,7 @@ type Scope = Setting["scope"];
 type ActiveScope = Exclude<Scope, "off">;
 const keyboard = { keyboard: [[{ text: "Открыть задачи", web_app: { url: appUrl } }, { text: "Настроить" }], [{ text: "Ближайшие сроки" }]], resize_keyboard: true, is_persistent: true };
 const leadOptions = [[5, "5 мин"], [15, "15 мин"], [30, "30 мин"], [60, "1 час"], [180, "3 часа"], [1440, "1 день"]] as const;
+const dateOnlyOptions = [[720, "12:00"], [840, "14:00"], [900, "15:00"], [1080, "18:00"]] as const;
 const scopeLabels: Record<Scope, string> = { all: "Все", urgent: "Срочные", urgent_important: "Срочные + важные", off: "Выключить напоминания" };
 const quickDates = [["today", "Сегодня"], ["tomorrow", "Завтра"], ["after", "Послезавтра"], ["week", "Через неделю"], ["month", "Через месяц"], ["custom", "Другая дата"], ["none", "Без срока"]] as const;
 
@@ -61,18 +62,33 @@ function settingsResponse(chatId: number, text: string, replyMarkup: object, mes
 
 async function settingsMessage(chatId: number, userId: string, messageId?: number) {
   const setting = await getSetting(userId);
-  const current = setting?.scope === "off" ? "выключены" : setting ? `${scopeLabels[setting.scope]}, за ${leadOptions.find(([minutes]) => minutes === setting.leadMinutes)?.[1] ?? "1 час"}` : "прежние настройки задач";
+  const current = setting?.scope === "off" ? "выключены" : setting ? `${scopeLabels[setting.scope]} · накануне в ${dateOnlyLabel(setting.dateOnlyMinutes)}` : "прежние настройки задач";
   const scopes: Scope[] = ["all", "urgent", "urgent_important", "off"];
   return settingsResponse(chatId, `Напоминания\n\nШаг 1 из 2 · Какие задачи напоминать?\n\nСейчас: ${current}`, {
-    inline_keyboard: scopes.map(scope => [{ text: `${setting?.scope === scope ? "✓ " : ""}${scopeLabels[scope]}`, callback_data: `reminders:scope:${scope}` }]),
+    inline_keyboard: [...scopes.map(scope => [{ text: `${setting?.scope === scope ? "✓ " : ""}${scopeLabels[scope]}`, callback_data: `reminders:scope:${scope}` }]), ...(setting && setting.scope !== "off" ? [[{ text: `Время для задач без часа · ${dateOnlyLabel(setting.dateOnlyMinutes)}`, callback_data: "reminders:dateonly" }]] : [])],
   }, messageId);
 }
 
 async function leadMessage(chatId: number, userId: string, scope: ActiveScope, messageId: number) {
   const setting = await getSetting(userId);
-  return settingsResponse(chatId, `Напоминания\n\nВыбрано: ${scopeLabels[scope]}\nШаг 2 из 2 · За сколько до срока напомнить?`, {
+  return settingsResponse(chatId, `Напоминания\n\nВыбрано: ${scopeLabels[scope]}\nШаг 2 из 2 · Для задач с точным временем: за сколько до срока напомнить?`, {
     inline_keyboard: [
       ...leadOptions.map(([minutes, label]) => [{ text: `${setting?.scope === scope && setting.leadMinutes === minutes ? "✓ " : ""}За ${label}`, callback_data: `reminders:lead:${scope}:${minutes}` }]),
+      [{ text: "← Назад", callback_data: "reminders:show" }],
+    ],
+  }, messageId);
+}
+
+function dateOnlyLabel(minutes: number) {
+  return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+}
+
+async function dateOnlyMessage(chatId: number, userId: string, messageId: number) {
+  const setting = await getSetting(userId);
+  if (!setting || setting.scope === "off") return settingsMessage(chatId, userId, messageId);
+  return settingsResponse(chatId, `Задачи без точного времени\n\nНапомнить накануне в:`, {
+    inline_keyboard: [
+      ...dateOnlyOptions.map(([minutes, label]) => [{ text: `${setting.dateOnlyMinutes === minutes ? "✓ " : ""}${label}`, callback_data: `reminders:dateonly:${minutes}` }]),
       [{ text: "← Назад", callback_data: "reminders:show" }],
     ],
   }, messageId);
@@ -84,10 +100,12 @@ async function saveSetting(userId: string, scope: Scope, leadMinutes: number) {
     .onConflictDoUpdate({ target: reminderSettings.userId, set: { scope, leadMinutes, updatedAt } });
 }
 
-function savedMessage(chatId: number, scope: Scope, leadMinutes: number, messageId: number) {
-  const lead = leadOptions.find(([minutes]) => minutes === leadMinutes)?.[1] ?? "1 час";
-  const text = scope === "off" ? "Напоминания выключены." : `Напоминания настроены\n\nЗадачи: ${scopeLabels[scope]}\nКогда: за ${lead} до срока`;
-  return settingsResponse(chatId, text, { inline_keyboard: [[{ text: "Изменить настройки", callback_data: "reminders:show" }]] }, messageId);
+async function savedMessage(chatId: number, userId: string, messageId: number) {
+  const setting = await getSetting(userId);
+  if (!setting) return settingsMessage(chatId, userId, messageId);
+  const lead = leadOptions.find(([minutes]) => minutes === setting.leadMinutes)?.[1] ?? "1 час";
+  const text = setting.scope === "off" ? "Напоминания выключены." : `Напоминания настроены\n\nЗадачи: ${scopeLabels[setting.scope]}\nС точным временем: за ${lead} до срока\nБез точного времени: накануне в ${dateOnlyLabel(setting.dateOnlyMinutes)}`;
+  return settingsResponse(chatId, text, { inline_keyboard: [...(setting.scope === "off" ? [] : [[{ text: "Изменить время для задач без часа", callback_data: "reminders:dateonly" }]]), [{ text: "Изменить настройки", callback_data: "reminders:show" }]] }, messageId);
 }
 
 async function answerCallback(id: string, text?: string) {
@@ -153,7 +171,8 @@ export async function POST(request: Request) {
     }
     const scopeMatch = /^reminders:scope:(all|urgent|urgent_important|off)$/.exec(data);
     const leadMatch = /^reminders:lead:(all|urgent|urgent_important):(5|15|30|60|180|1440)$/.exec(data);
-    if (data === "reminders:show" || scopeMatch || leadMatch || /^reminders:lead:(5|15|30|60|180|1440)$/.test(data)) {
+    const dateOnlyMatch = /^reminders:dateonly:(720|840|900|1080)$/.exec(data);
+    if (data === "reminders:show" || data === "reminders:dateonly" || scopeMatch || leadMatch || dateOnlyMatch || /^reminders:lead:(5|15|30|60|180|1440)$/.test(data)) {
       try {
         const chatId = callback.message.chat.id;
         const messageId = callback.message.message_id;
@@ -163,7 +182,7 @@ export async function POST(request: Request) {
             const old = await getSetting(userId);
             await saveSetting(userId, "off", old?.leadMinutes ?? 60);
             await answerCallback(callback.id);
-            return savedMessage(chatId, "off", old?.leadMinutes ?? 60, messageId);
+            return savedMessage(chatId, userId, messageId);
           }
           await answerCallback(callback.id);
           return leadMessage(chatId, userId, scope, messageId);
@@ -173,7 +192,17 @@ export async function POST(request: Request) {
           const leadMinutes = Number(leadMatch[2]);
           await saveSetting(userId, scope, leadMinutes);
           await answerCallback(callback.id);
-          return savedMessage(chatId, scope, leadMinutes, messageId);
+          return savedMessage(chatId, userId, messageId);
+        }
+        if (dateOnlyMatch) {
+          const setting = await getSetting(userId);
+          if (setting && setting.scope !== "off") await getDb().update(reminderSettings).set({ dateOnlyMinutes: Number(dateOnlyMatch[1]), updatedAt: new Date().toISOString() }).where(eq(reminderSettings.userId, userId));
+          await answerCallback(callback.id);
+          return savedMessage(chatId, userId, messageId);
+        }
+        if (data === "reminders:dateonly") {
+          await answerCallback(callback.id);
+          return dateOnlyMessage(chatId, userId, messageId);
         }
         await answerCallback(callback.id);
         return settingsMessage(chatId, userId, messageId);

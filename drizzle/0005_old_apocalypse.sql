@@ -1,0 +1,1 @@
+ALTER TABLE `reminder_settings` ADD `date_only_minutes` integer DEFAULT 900 NOT NULL;

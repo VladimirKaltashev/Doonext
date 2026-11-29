@@ -26,6 +26,20 @@ export function globalReminderTime(task: Pick<ReminderFields, "dueDate" | "dueTi
   return Number.isFinite(deadline) ? { deadline, sendAt: deadline - leadMinutes * 60_000 } : null;
 }
 
+export function dateOnlyReminderTime(task: Pick<ReminderFields, "dueDate">, minutesBeforeMidnight = 900): ReminderWindow | null {
+  if (!task.dueDate || !Number.isInteger(minutesBeforeMidnight) || minutesBeforeMidnight < 0 || minutesBeforeMidnight >= 1440) return null;
+  const deadline = Date.parse(`${task.dueDate}T23:59:00+03:00`);
+  const dueDayStart = Date.parse(`${task.dueDate}T00:00:00+03:00`);
+  return Number.isFinite(deadline) && Number.isFinite(dueDayStart)
+    ? { deadline, sendAt: dueDayStart - 24 * 60 * 60_000 + minutesBeforeMidnight * 60_000 }
+    : null;
+}
+
+export function isDaytimeInMoscow(now: Date) {
+  const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Moscow", hour: "2-digit", hourCycle: "h23" }).format(now));
+  return hour >= 9 && hour < 20;
+}
+
 export function isUrgent(task: Pick<ReminderFields, "priority" | "parentId" | "dueDate">, tomorrow: string) {
   return task.priority === 0 || Boolean(task.parentId && task.priority === 1 && task.dueDate && task.dueDate <= tomorrow);
 }
