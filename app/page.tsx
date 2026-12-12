@@ -47,6 +47,10 @@ type Task = {
   completed: boolean;
   completedAt: string | null;
   inProgress: boolean;
+  unitsTotal?: number | null;
+  unitsDone?: number | null;
+  pausedUntil?: string | null;
+  resumeNote?: string | null;
   createdAt: string;
 };
 const dateKey = (d: Date) =>
@@ -269,6 +273,18 @@ export default function Home() {
     }
   };
   const toggle = async (task: Task, field: "completed" | "inProgress") => {
+    if (
+      field === "completed" &&
+      !task.completed &&
+      children(task.id).some((c) => !c.completed)
+    ) {
+      setError(
+        en
+          ? "Finish the remaining steps first."
+          : "Сначала заверши оставшиеся этапы.",
+      );
+      return;
+    }
     setTasks((current) =>
       current.map((item) =>
         item.id === task.id ? { ...item, [field]: !task[field] } : item,
@@ -551,6 +567,18 @@ export default function Home() {
           <button className="task-main" onClick={() => openEdit(task)}>
             <span className="task-title">{task.title}</span>
             <span className="task-meta">
+              {!!task.unitsTotal && (
+                <span>
+                  {task.unitsDone} / {task.unitsTotal}
+                </span>
+              )}
+              {!task.completed &&
+                task.pausedUntil &&
+                task.pausedUntil > current && (
+                  <span>
+                    {en ? "Paused until tomorrow" : "Пауза до завтра"}
+                  </span>
+                )}
               {!task.completed && task.inProgress && (
                 <strong>{en ? "In focus" : "В фокусе"}</strong>
               )}
@@ -777,9 +805,15 @@ export default function Home() {
             )}
             {recentlyCompleted.length > 0 && (
               <section className="bucket completed-bucket">
-                <h2>{en ? "Completed · last 3 days" : "Выполнено · последние 3 дня"}</h2>
+                <h2>
+                  {en
+                    ? "Completed · last 3 days"
+                    : "Выполнено · последние 3 дня"}
+                </h2>
                 <div className="bucket-body">
-                  {recentlyCompleted.map((t) => row(t, Boolean(t.parentId), true))}
+                  {recentlyCompleted.map((t) =>
+                    row(t, Boolean(t.parentId), true),
+                  )}
                 </div>
               </section>
             )}
@@ -878,6 +912,9 @@ export default function Home() {
                 <X />
               </button>
             </div>
+            {action.resumeNote && (
+              <p className="resume-note">{action.resumeNote}</p>
+            )}
             {childDue && (
               <button className="child-due" onClick={() => setAction(childDue)}>
                 {en ? "Earlier subtask" : "Раньше срок у подзадачи"} ·{" "}

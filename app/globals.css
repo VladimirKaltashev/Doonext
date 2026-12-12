@@ -162,3 +162,4 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline-color:var(
 [data-theme=dark] .high,[data-theme=dark] .urgency-note{color:#e8bb83}
 [data-theme=dark] .modal-backdrop{background:#000a}
 [data-theme=dark] .modal{border:1px solid var(--line)}
+.resume-note{white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 14px;color:var(--muted);font-size:14px}
