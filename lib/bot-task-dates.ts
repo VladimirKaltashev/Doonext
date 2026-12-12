@@ -182,3 +182,20 @@ export function captureText(input: string, now = new Date()) {
     estimateMinutes,
   };
 }
+
+// Only explicit reschedule intents enter the change flow. The user confirms the target.
+export function moveIntent(text: string, now = new Date()) {
+  const match =
+    /^(?:перенеси|перенести|move|reschedule)\s+(.+?)\s+(?:на|to)\s+(.+)$/iu.exec(
+      text.trim(),
+    );
+  if (!match) return null;
+  const parsed = captureText("Срок " + match[2], now);
+  return parsed.dueDate && parsed.title === "Срок"
+    ? {
+        query: match[1].trim().toLowerCase(),
+        date: parsed.dueDate,
+        time: parsed.dueTime,
+      }
+    : null;
+}
