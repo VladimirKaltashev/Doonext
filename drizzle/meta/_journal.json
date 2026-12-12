@@ -43,6 +43,20 @@
       "when": 1795974680074,
       "tag": "0005_old_apocalypse",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797105166229,
+      "tag": "0006_telegram_progress",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1797105559823,
+      "tag": "0007_chat_preferences",
+      "breakpoints": true
     }
   ]
 }
