@@ -351,20 +351,27 @@ export default function Home() {
     [tasks, effectiveKey],
   );
   const active = roots.filter((t) => !t.completed);
-  const done = roots.filter((t) => t.completed);
-  const doneChildren = tasks
-    .filter((t) => t.parentId && t.completed)
-    .sort(
-      (a, b) =>
-        (b.completedAt ?? "").localeCompare(a.completedAt ?? "") ||
-        a.title.localeCompare(b.title),
-    );
   const [clock, setClock] = useState(() => new Date());
   useEffect(() => {
     const timer = setInterval(() => setClock(new Date()), 60000);
     return () => clearInterval(timer);
   }, []);
   const current = dateKey(clock);
+  const recentStart = new Date(clock);
+  recentStart.setDate(recentStart.getDate() - 2);
+  recentStart.setHours(0, 0, 0, 0);
+  const recentlyCompleted = tasks
+    .filter(
+      (task) =>
+        task.completed &&
+        task.completedAt &&
+        new Date(task.completedAt).getTime() >= recentStart.getTime(),
+    )
+    .sort(
+      (a, b) =>
+        (b.completedAt ?? "").localeCompare(a.completedAt ?? "") ||
+        a.title.localeCompare(b.title),
+    );
   const tomorrow = addDays(1);
   const currentTime = `${String(clock.getHours()).padStart(2, "0")}:${String(clock.getMinutes()).padStart(2, "0")}`;
   const isOverdue = (task: Task) => {
@@ -765,15 +772,14 @@ export default function Home() {
                   </div>
                 </section>
               ))}
-            {!visible.length && !done.length && !doneChildren.length && (
+            {!visible.length && !recentlyCompleted.length && (
               <div className="empty">{en ? "No tasks" : "Нет задач"}</div>
             )}
-            {(done.length > 0 || doneChildren.length > 0) && (
+            {recentlyCompleted.length > 0 && (
               <section className="bucket completed-bucket">
-                <h2>{en ? "Completed" : "Выполнено"}</h2>
+                <h2>{en ? "Completed · last 3 days" : "Выполнено · последние 3 дня"}</h2>
                 <div className="bucket-body">
-                  {done.map((t) => row(t))}
-                  {doneChildren.map((t) => row(t, true, true))}
+                  {recentlyCompleted.map((t) => row(t, Boolean(t.parentId), true))}
                 </div>
               </section>
             )}
