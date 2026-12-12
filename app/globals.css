@@ -163,3 +163,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline-color:var(
 [data-theme=dark] .modal-backdrop{background:#000a}
 [data-theme=dark] .modal{border:1px solid var(--line)}
 .resume-note{white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 14px;color:var(--muted);font-size:14px}
+
+.overdue-toggle{display:flex;align-items:center;gap:6px;min-height:40px;width:100%;padding:0;background:transparent;border:0;color:var(--muted);font:inherit;text-align:left;cursor:pointer}
+.overdue-toggle[aria-expanded=true] svg{transform:rotate(180deg)}
+.overdue-toggle:hover,.overdue-toggle:focus-visible{color:var(--ink)}

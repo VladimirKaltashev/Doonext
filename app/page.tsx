@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PreferencesPanel, usePreferences } from "../components/preferences";
+import { captureText } from "../lib/bot-task-dates";
 import { TaskGestures } from "../components/task-gestures";
 import {
   Settings2,
@@ -95,6 +96,9 @@ export default function Home() {
       month: "long",
     }).format(new Date(value + "T12:00:00"));
   const [tasks, setTasks] = useState<Task[]>([]);
+  const pending = useRef(new Set<string>());
+  const refreshVersion = useRef(0);
+  const [showOverdue, setShowOverdue] = useState(false);
   const [loading, setLoading] = useState(true);
   const [signin, setSignin] = useState(false);
   const [canImport, setCanImport] = useState(false);
@@ -119,11 +123,14 @@ export default function Home() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const refresh = useCallback(async () => {
+    if (pending.current.size) return;
+    const version = ++refreshVersion.current;
     try {
       const response = await fetch("/api/tasks", {
         cache: "no-store",
         headers: telegramHeaders(),
       });
+      if (version !== refreshVersion.current) return;
       if (response.status === 401) {
         setSignin(true);
         return;
@@ -134,11 +141,13 @@ export default function Home() {
         error?: string;
       };
       if (!response.ok) throw new Error(data.error);
+      if (version !== refreshVersion.current) return;
       setTasks(data.tasks);
       setCanImport(Boolean(data.canImport));
       setSignin(false);
       setError("");
     } catch (e) {
+      if (version !== refreshVersion.current) return;
       setError(
         !en && e instanceof Error
           ? e.message
@@ -147,10 +156,11 @@ export default function Home() {
             : "Не удалось загрузить задачи",
       );
     } finally {
-      setLoading(false);
+      if (version === refreshVersion.current) setLoading(false);
     }
   }, [en]);
   useEffect(() => {
+    if (!ready) return;
     window.Telegram?.WebApp?.ready();
     window.Telegram?.WebApp?.expand();
     // refresh waits for the network response before updating state.
@@ -179,7 +189,10 @@ export default function Home() {
     const initial = window.setTimeout(() => void checkReminders(), 3000);
     const interval = window.setInterval(() => void checkReminders(), 60_000);
     const onVisible = () => {
-      if (document.visibilityState === "visible") void checkReminders();
+      if (document.visibilityState === "visible") {
+        void refresh();
+        void checkReminders();
+      }
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => {
@@ -187,7 +200,7 @@ export default function Home() {
       window.clearInterval(interval);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [refresh]);
+  }, [refresh, ready]);
   const openNew = (parent = "") => {
     setEditing(null);
     setConfirmDelete(false);
@@ -285,9 +298,24 @@ export default function Home() {
       );
       return;
     }
+    if (pending.current.has(task.id)) return;
+    pending.current.add(task.id);
+    refreshVersion.current++;
     setTasks((current) =>
       current.map((item) =>
-        item.id === task.id ? { ...item, [field]: !task[field] } : item,
+        item.id === task.id
+          ? {
+              ...item,
+              [field]: !task[field],
+              ...(field === "completed"
+                ? {
+                    completedAt: task.completed
+                      ? null
+                      : new Date().toISOString(),
+                  }
+                : {}),
+            }
+          : item,
       ),
     );
     try {
@@ -297,10 +325,17 @@ export default function Home() {
         body: JSON.stringify({ [field]: !task[field] }),
       });
       if (!response.ok) throw new Error();
-      await refresh();
+      const { task: updated } = (await response.json()) as { task: Task };
+      setTasks((current) =>
+        current.map((item) => (item.id === task.id ? updated : item)),
+      );
     } catch {
-      await refresh();
+      setTasks((current) =>
+        current.map((item) => (item.id === task.id ? task : item)),
+      );
       setError(en ? "Could not update task" : "Не удалось обновить задачу");
+    } finally {
+      pending.current.delete(task.id);
     }
   };
   const claimImport = async (event: React.FormEvent) => {
@@ -402,14 +437,13 @@ export default function Home() {
   };
   const effectiveDate = (task: Task) =>
     effectiveKey(task)?.slice(0, 10) ?? null;
-  const visible = active;
+  const paused = active.filter((t) => t.pausedUntil && t.pausedUntil > current);
+  const visible = active.filter(
+    (t) => !t.pausedUntil || t.pausedUntil <= current,
+  );
+  const overdue = visible.filter(isOverdue);
   const urgent = visible.filter((t) => isUrgent(t, tomorrow) && !isOverdue(t));
   const buckets = [
-    {
-      name: en ? "Overdue" : "Просрочено",
-      items: visible.filter(isOverdue),
-      tone: "late",
-    },
     { name: en ? "Urgent" : "Срочно", items: urgent, tone: "urgent" },
     {
       name: en ? "Today" : "Сегодня",
@@ -421,6 +455,7 @@ export default function Home() {
       ),
       tone: "today",
     },
+    { name: en ? "Overdue" : "Прошёл срок", items: overdue, tone: "late" },
     {
       name: en ? "Next 7 days" : "Ближайшие дни",
       items: visible.filter((t) => {
@@ -442,14 +477,17 @@ export default function Home() {
       items: visible.filter((t) => !effectiveDate(t) && !isUrgent(t, tomorrow)),
       tone: "none",
     },
+    { name: en ? "Paused" : "На паузе", items: paused, tone: "paused" },
   ];
   const historyDays = useMemo(() => {
+    if (view !== "history") return [];
     const groups = new Map<string, Task[]>();
     for (const task of tasks.filter((t) => t.completed)) {
       const day = task.completedAt
         ? dateKey(new Date(task.completedAt))
         : "unknown";
-      groups.set(day, [...(groups.get(day) ?? []), task]);
+      if (!groups.has(day)) groups.set(day, []);
+      groups.get(day)!.push(task);
     }
     return [...groups.entries()]
       .sort(([a], [b]) =>
@@ -473,7 +511,7 @@ export default function Home() {
             a.title.localeCompare(b.title),
         ),
       }));
-  }, [tasks, en]);
+  }, [tasks, en, view]);
   const shownHistory = selectedHistoryDay
     ? historyDays.filter((group) => group.day === selectedHistoryDay)
     : historyDays;
@@ -517,7 +555,7 @@ export default function Home() {
       const response = await fetch("/api/tasks", {
         method: "POST",
         headers: { "Content-Type": "application/json", ...telegramHeaders() },
-        body: JSON.stringify({ title: draft.trim() }),
+        body: JSON.stringify(captureText(draft)),
       });
       if (!response.ok) throw new Error();
       const { task } = (await response.json()) as { task: Task };
@@ -736,7 +774,13 @@ export default function Home() {
         {error && (
           <div className="error">
             {error}
-            <button onClick={() => setError("")}>
+            <button onClick={() => void refresh()}>
+              {en ? "Refresh" : "Обновить"}
+            </button>
+            <button
+              aria-label={en ? "Close" : "Закрыть"}
+              onClick={() => setError("")}
+            >
               <X size={14} />
             </button>
           </div>
@@ -794,13 +838,29 @@ export default function Home() {
               .filter((b) => b.items.length)
               .map((bucket) => (
                 <section className="bucket" key={bucket.name}>
-                  <h2 className={bucket.tone}>{bucket.name}</h2>
-                  <div className="bucket-body">
-                    {bucket.items.map((t) => row(t))}
-                  </div>
+                  {bucket.tone === "late" ? (
+                    <h2>
+                      <button
+                        type="button"
+                        className="overdue-toggle"
+                        aria-expanded={showOverdue}
+                        onClick={() => setShowOverdue((open) => !open)}
+                      >
+                        {bucket.name} · {bucket.items.length}{" "}
+                        <ChevronDown size={14} />
+                      </button>
+                    </h2>
+                  ) : (
+                    <h2 className={bucket.tone}>{bucket.name}</h2>
+                  )}
+                  {(bucket.tone !== "late" || showOverdue) && (
+                    <div className="bucket-body">
+                      {bucket.items.map((t) => row(t))}
+                    </div>
+                  )}
                 </section>
               ))}
-            {!visible.length && !recentlyCompleted.length && (
+            {!active.length && !recentlyCompleted.length && (
               <div className="empty">{en ? "No tasks" : "Нет задач"}</div>
             )}
             {recentlyCompleted.length > 0 && (
