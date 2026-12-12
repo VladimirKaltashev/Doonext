@@ -16,6 +16,7 @@ import {
   languageFor,
   keyboard,
   menuLanguage,
+  navigationFor,
   telegram,
 } from "../../../../lib/chat-ui";
 import { board } from "../../../../lib/chat-board";
@@ -44,6 +45,7 @@ type Update = {
   message?: {
     message_id?: number;
     caption?: string;
+    web_app_data?: { data?: string };
     photo?: unknown[];
     voice?: unknown;
     document?: { file_name?: string };
@@ -100,16 +102,12 @@ const quickDates = [
   ["none", "Без срока"],
 ] as const;
 
-function send(
-  chatId: number,
-  text: string,
-  replyMarkup: object = keyboard(false),
-) {
+async function send(chatId: number, text: string, replyMarkup?: object) {
   return Response.json({
     method: "sendMessage",
     chat_id: chatId,
     text,
-    reply_markup: replyMarkup,
+    reply_markup: replyMarkup ?? (await keyboard(chatId, false)),
   });
 }
 
@@ -588,7 +586,7 @@ export async function POST(request: Request) {
         chat_id: callback.from.id,
         text: en ? "Language changed to English." : "Выбран русский язык.",
         disable_notification: true,
-        reply_markup: keyboard(en),
+        reply_markup: await keyboard(callback.from.id, en),
       }).catch(() => {});
       return settingsMessage(
         callback.from.id,
@@ -681,6 +679,20 @@ export async function POST(request: Request) {
     userId = "tg:" + message.from.id;
   if (chat !== message.from.id) return new Response(null, { status: 200 });
   try {
+    // A keyboard WebView without a session can request a signed inline launch.
+    // Treat the payload solely as navigation, never as identity or a task.
+    if (message.web_app_data) {
+      if (
+        message.web_app_data.data !== "doonext:open" ||
+        message.forward_origin
+      )
+        return new Response(null, { status: 200 });
+      return await board({
+        chat,
+        en: await languageFor(chat),
+        action: "d:app",
+      });
+    }
     const start =
       !!message.text &&
       !message.forward_origin &&
@@ -694,7 +706,7 @@ export async function POST(request: Request) {
         return send(
           chat,
           en ? "Language changed to English." : "Выбран русский язык.",
-          keyboard(en),
+          await keyboard(chat, en),
         );
       if (start === "help")
         return send(
@@ -702,11 +714,17 @@ export async function POST(request: Request) {
           en
             ? "Forward a message or type “Call tomorrow at 17:00”. Times are in Moscow."
             : "Перешли сообщение или напиши «Завтра в 17 созвон». Время московское.",
-          keyboard(en),
+          await keyboard(chat, en),
         );
       return await board({ chat, en, action: "d:home" });
     }
-    const en = await languageFor(chat);
+    const { en, upgrade } = await navigationFor(
+      chat,
+      message.text && !message.forward_origin && !message.reply_to_message
+        ? command
+        : "",
+    );
+    if (upgrade) return await board({ chat, en, action: "d:home" });
     if (!message.forward_origin && message.text) {
       if (["Настроить", "Настройки", "Settings", "/settings"].includes(command))
         return await settingsMessage(chat, userId, undefined, en);
@@ -724,7 +742,7 @@ export async function POST(request: Request) {
           en
             ? "Cancelled. Your tasks are unchanged."
             : "Ввод отменён. Дела остались на месте.",
-          keyboard(en),
+          await keyboard(chat, en),
         );
       }
       if (!message.reply_to_message && parseChatDate(command)) {

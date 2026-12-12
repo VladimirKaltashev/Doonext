@@ -97,7 +97,7 @@ async function setupMenu(token: string) {
     "ru",
   ]);
   const commands = [
-    { command: "menu", description: "Показать кнопки" },
+    { command: "menu", description: "Вернуть кнопку «Открыть задачи»" },
     { command: "settings", description: "Напоминания и язык" },
     ...old.filter((c) => !managed.has(c.command)),
   ];

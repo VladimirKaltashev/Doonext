@@ -101,7 +101,18 @@ test("private Telegram webhook, D1 migrations, interactive steps and recovery", 
   assert.equal(requests.length, 0);
   assert.deepEqual(
     start.reply_markup.keyboard.map((row) => row.map((b) => b.text)),
-    [["Обзор", "Что дальше?"]],
+    [["Открыть задачи"]],
+  );
+  assert.equal(start.reply_markup.one_time_keyboard, false);
+  assert.equal(start.reply_markup.resize_keyboard, true);
+  const link = start.reply_markup.keyboard[0][0].web_app.url;
+  assert.match(
+    link,
+    /^https:\/\/telegram-zadachi-vlad-2026\.vladongold\.chatgpt\.site\/\?keyboard=[a-f0-9]{32}$/,
+  );
+  assert.equal(
+    (await send(30, "/menu")).reply_markup.keyboard[0][0].web_app.url,
+    link,
   );
   assert.match(start.text, /Перешли задание/);
   assert.doesNotMatch(start.text, /\/menu|\/panel|\/en/);
@@ -492,7 +503,7 @@ test("one task message gets one short reply, including on an existing v36 chat",
   );
   assert.equal(db.prepare("select count(*) n from tasks").get().n, 4);
   const menu = await send(7, "/menu");
-  assert.equal(menu.reply_markup.keyboard.flat().length, 2);
+  assert.equal(menu.reply_markup.keyboard.flat().length, 1);
   assert.equal(menu.reply_markup.keyboard.length, 1);
   assert.equal(
     db
@@ -500,12 +511,20 @@ test("one task message gets one short reply, including on an existing v36 chat",
         "select menu_version v from chat_preferences where user_id='tg:6'",
       )
       .get().v,
-    3,
+    4,
   );
   const en = await send(8, "/en");
   assert.deepEqual(
     en.reply_markup.keyboard.flat().map((b) => b.text),
-    ["Up next", "What's next?"],
+    ["Open tasks"],
+  );
+  assert.equal(
+    en.reply_markup.keyboard[0][0].web_app.url,
+    menu.reply_markup.keyboard[0][0].web_app.url,
+  );
+  assert.equal(
+    (await send(10, "Open tasks")).reply_markup.inline_keyboard[0][0].text,
+    "Open tasks",
   );
   assert.deepEqual(labels(await send(9, "I need to buy milk")), [
     "Today",
@@ -513,4 +532,124 @@ test("one task message gets one short reply, including on an existing v36 chat",
     "Other date",
   ]);
   db.close();
+});
+
+test("v37 navigation installs a single Mini App key without capturing a task", async () => {
+  const { db, DB } = testDatabase();
+  const { POST } = await loadWorker(
+    "app/api/telegram/webhook/route.ts",
+    { DB, TELEGRAM_WEBHOOK_SECRET: "test", TELEGRAM_BOT_TOKEN: "mock" },
+    () => assert.fail("Unexpected extra message"),
+  );
+  async function post(id, fields) {
+    const res = await POST(
+      new Request("https://test.invalid", {
+        method: "POST",
+        headers: { "x-telegram-bot-api-secret-token": "test" },
+        body: JSON.stringify({
+          message: {
+            message_id: 5,
+            chat: { type: "private", id },
+            from: { id },
+            ...fields,
+          },
+        }),
+      }),
+    );
+    const body = await res.text();
+    return body ? JSON.parse(body) : null;
+  }
+  const links = new Set();
+  for (const [id, text] of [
+    "Обзор",
+    "Что дальше?",
+    "Up next",
+    "What's next?",
+  ].entries()) {
+    const chat = id + 101;
+    db.prepare(
+      "insert into chat_preferences (user_id, menu_version, language) values (?,3,?)",
+    ).run("tg:" + chat, id < 2 ? "ru" : "en");
+    const { reply_markup: markup } = await post(chat, { text });
+    assert.equal(markup.is_persistent, true);
+    assert.deepEqual(
+      markup.keyboard.map((row) => row.map((key) => key.text)),
+      [[id < 2 ? "Открыть задачи" : "Open tasks"]],
+    );
+    links.add(markup.keyboard[0][0].web_app.url);
+    const { reply_markup: next } = await post(chat, { text: "/next" });
+    assert.equal(next.inline_keyboard.flat().length, 3);
+  }
+  assert.equal(links.size, 4);
+  const action = { web_app_data: { data: "doonext:open" } };
+  const signedLaunch = await post(101, action);
+  assert.equal(signedLaunch.chat_id, 101);
+  assert.equal(
+    signedLaunch.reply_markup.inline_keyboard[0][0].web_app.url,
+    "https://telegram-zadachi-vlad-2026.vladongold.chatgpt.site/",
+  );
+  assert.equal(await post(101, { ...action, from: { id: 102 } }), null);
+  assert.equal(
+    await post(101, { ...action, forward_origin: { type: "user" } }),
+    null,
+  );
+  assert.equal(
+    await post(101, { web_app_data: { data: "tg:102" }, text: "Task" }),
+    null,
+  );
+  assert.equal(db.prepare("select count(*) n from tasks").get().n, 0);
+  db.close();
+});
+
+test("keyboard launches require a matching authenticated account, including after switching users", async () => {
+  const token = "mock-token";
+  const env = { TELEGRAM_BOT_TOKEN: token, TELEGRAM_BOT_ID: "42" };
+  const { keyboardTag, keyboardCookie, createSession, sessionCookie } =
+    await loadWorker("lib/telegram-session.ts", env);
+  const { telegramUserId } = await loadWorker("lib/telegram-auth.ts", env);
+  const tag = await keyboardTag("tg:123", token);
+  const cookie = await keyboardCookie("tg:123", token);
+  assert.match(cookie, /HttpOnly; Secure; SameSite=Lax/);
+  const key = cookie.split(";")[0];
+  const browser = sessionCookie(await createSession("321", token)).split(
+    ";",
+  )[0];
+  const auth = (cookie = "", id, init = "") =>
+    telegramUserId(
+      new Request("https://test.invalid/api/tasks", {
+        headers: {
+          cookie,
+          ...(id !== undefined ? { "x-doonext-keyboard": id } : {}),
+          "x-telegram-init-data": init,
+        },
+      }),
+    );
+  assert.equal(await auth(key, tag), "tg:123");
+  assert.equal(await auth(browser + "; " + key, tag), "tg:123");
+  assert.equal(await auth(browser + "; " + key), "tg:321");
+  await assert.rejects(auth(key));
+  await assert.rejects(auth("", tag));
+  await assert.rejects(auth(browser, tag));
+  await assert.rejects(auth(browser + "; " + key, ""));
+  await assert.rejects(auth(key + "0", tag));
+  await assert.rejects(auth(key, await keyboardTag("tg:321", token)));
+  await assert.rejects(auth(key, tag, "user=forged"));
+  await assert.rejects(
+    auth(key.replace("__Host-doonext_keyboard=", "doonext_session=")),
+  );
+  const { GET } = await loadWorker("app/api/tasks/route.ts", env);
+  const rejected = await GET(
+    new Request("https://test.invalid/api/tasks", {
+      headers: { "x-doonext-keyboard": tag },
+    }),
+  );
+  assert.equal(rejected.status, 401);
+  assert.equal(rejected.headers.has("Set-Cookie"), false);
+  const { POST } = await loadWorker(
+    "app/api/auth/telegram/logout/route.ts",
+    env,
+  );
+  const cleared = POST().headers.getSetCookie();
+  assert.equal(cleared.length, 2);
+  assert.ok(cleared.every((value) => value.includes("Max-Age=0")));
 });

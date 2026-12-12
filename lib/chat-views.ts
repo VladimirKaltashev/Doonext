@@ -68,7 +68,7 @@ export function view(chat: number, en: boolean, edit?: number) {
     render(tr("Сколько времени есть?", "How much time do you have?"), [
       [10, 30, 60].map((m) => b(m + tr(" мин", " min"), "d:pick:" + m + ":0")),
     ]);
-  function panel(items: Item[], today: string, home = false) {
+  async function panel(items: Item[], today: string, home = false) {
     const tasks = upcoming(items, today).slice(0, 3);
     const lines = tasks.map((t) => {
       const date = t.due?.slice(0, 10);
@@ -97,7 +97,7 @@ export function view(chat: number, en: boolean, edit?: number) {
         method: "sendMessage",
         chat_id: chat,
         text: [title, ...lines].join("\n"),
-        reply_markup: keyboard(en),
+        reply_markup: await keyboard(chat, en),
       });
     const rows = tasks.map((t, i) => [b(lines[i], "d:open:" + t.id)]);
     return render(title, [

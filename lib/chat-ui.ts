@@ -2,16 +2,26 @@ import { env } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
 import { getDb } from "../db";
 import { chatPreferences } from "../db/schema";
+import { keyboardTag } from "./telegram-session";
+import { siteUrl } from "./telegram-webhook";
+
+const menuVersion = 4;
 
 export const b = (text: string, callback_data: string) => ({
   text,
   callback_data,
 });
 export type Rows = ReturnType<typeof b>[][];
-export function keyboard(en: boolean) {
-  const rows = en ? [["Up next", "What's next?"]] : [["Обзор", "Что дальше?"]];
+export async function keyboard(chat: number, en: boolean) {
+  const token = env.TELEGRAM_BOT_TOKEN;
+  const tag = token ? await keyboardTag("tg:" + chat, token) : "";
+  const launch = {
+    text: en ? "Open tasks" : "Открыть задачи",
+    web_app: { url: siteUrl + "?keyboard=" + tag },
+  };
   return {
-    keyboard: rows.map((row) => row.map((text) => ({ text }))),
+    keyboard: [[launch]],
+    one_time_keyboard: false,
     resize_keyboard: true,
     is_persistent: true,
     input_field_placeholder: en
@@ -44,12 +54,27 @@ export async function telegram(method: string, payload: object) {
   return body.result;
 }
 
-export async function languageFor(chat: number) {
+async function preferencesFor(chat: number) {
   const [prefs] = await getDb()
     .select()
     .from(chatPreferences)
     .where(eq(chatPreferences.userId, "tg:" + chat));
-  return prefs?.language === "en";
+  return prefs;
+}
+
+export async function languageFor(chat: number) {
+  return (await preferencesFor(chat))?.language === "en";
+}
+
+// Replace a stale keyboard when its owner uses it. Do not send a second
+// message on ordinary captures or reinterpret forwarded task titles.
+export async function navigationFor(chat: number, text: string) {
+  const prefs = await preferencesFor(chat);
+  const upgrade =
+    (prefs?.menuVersion ?? 0) < menuVersion &&
+    ["Обзор", "Что дальше?", "Up next", "What's next?"].includes(text);
+  if (upgrade) await menuLanguage(chat);
+  return { en: prefs?.language === "en", upgrade };
 }
 
 // Only install a reply keyboard on navigation. A normal capture needs a single
@@ -59,10 +84,10 @@ export async function menuLanguage(chat: number, language?: "ru" | "en") {
     userId = "tg:" + chat;
   const [saved] = await db
     .insert(chatPreferences)
-    .values({ userId, language: language ?? "ru", menuVersion: 3 })
+    .values({ userId, language: language ?? "ru", menuVersion })
     .onConflictDoUpdate({
       target: chatPreferences.userId,
-      set: { menuVersion: 3, ...(language ? { language } : {}) },
+      set: { menuVersion, ...(language ? { language } : {}) },
     })
     .returning();
   return saved.language === "en";

@@ -1,5 +1,6 @@
 const encoder = new TextEncoder();
 const SESSION_COOKIE = "doonext_session";
+const KEYBOARD_COOKIE = "__Host-doonext_keyboard";
 const STATE_COOKIE = "doonext_login_state";
 const SESSION_SECONDS = 30 * 24 * 60 * 60;
 const LOGIN_STATE_SECONDS = 60 * 60;
@@ -25,6 +26,7 @@ export function newLoginState() { return toHex(crypto.getRandomValues(new Uint8A
 export function loginStateCookie(value: string) { return `${STATE_COOKIE}=${value}; Path=/api/auth/telegram; HttpOnly; Secure; SameSite=Lax; Max-Age=${LOGIN_STATE_SECONDS}`; }
 export function clearLoginStateCookie() { return `${STATE_COOKIE}=; Path=/api/auth/telegram; HttpOnly; Secure; SameSite=Lax; Max-Age=0`; }
 export function clearSessionCookie() { return `${SESSION_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`; }
+export function clearKeyboardCookie() { return `${KEYBOARD_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`; }
 
 export async function verifyTelegramLogin(params: URLSearchParams, token: string, now = Math.floor(Date.now() / 1000)) {
   const entries = [...params.entries()].filter(([name]) => name !== "state");
@@ -38,15 +40,30 @@ export async function verifyTelegramLogin(params: URLSearchParams, token: string
   return id;
 }
 
-export async function createSession(id: string, token: string) {
+// Telegram can omit initData on reply-keyboard launches. The URL tag only
+// selects the account. It cannot authorize a request or sign a session.
+export async function keyboardTag(userId: string, token: string) {
+  return (await sign(userId, token, "doonext-keyboard-tag:")).slice(0, 32);
+}
+export async function keyboardCookie(userId: string, token: string) {
+  if (!/^tg:[1-9]\d*$/.test(userId)) throw new Error("Invalid Telegram user");
+  const value = await createSession(userId.slice(3), token, "doonext-keyboard-session:");
+  return `${KEYBOARD_COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${SESSION_SECONDS}`;
+}
+export async function createSession(id: string, token: string, purpose = "doonext-session:") {
   const payload = `${id}.${Math.floor(Date.now() / 1000) + SESSION_SECONDS}`;
-  return `${payload}.${await sign(payload, token, "doonext-session:")}`;
+  return `${payload}.${await sign(payload, token, purpose)}`;
 }
 export function sessionCookie(value: string) { return `${SESSION_COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${SESSION_SECONDS}`; }
 export async function sessionUserId(request: Request, token: string) {
-  const value = cookieValue(request, SESSION_COOKIE);
+  const tag = request.headers.get("x-doonext-keyboard");
+  if (tag !== null && !/^[a-f0-9]{32}$/.test(tag)) return null;
+  const value = cookieValue(request, tag ? KEYBOARD_COOKIE : SESSION_COOKIE);
   if (!value) return null;
   const match = /^(\d+)\.(\d+)\.([a-f0-9]{64})$/.exec(value);
-  if (!match || Number(match[2]) < Date.now() / 1000 || !await valid(`${match[1]}.${match[2]}`, match[3], token, "doonext-session:")) return null;
-  return `tg:${match[1]}`;
+  const purpose = tag ? "doonext-keyboard-session:" : "doonext-session:";
+  if (!match || Number(match[2]) < Date.now() / 1000 || !await valid(`${match[1]}.${match[2]}`, match[3], token, purpose)) return null;
+  const userId = `tg:${match[1]}`;
+  if (tag && tag !== await keyboardTag(userId, token)) return null;
+  return userId;
 }

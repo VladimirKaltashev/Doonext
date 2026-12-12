@@ -1,5 +1,6 @@
 import { createTask, listTasks } from "../../../lib/tasks";
 import { telegramError, telegramUserId } from "../../../lib/telegram-auth";
+import { keyboardCookie } from "../../../lib/telegram-session";
 import { env } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
 import { getDb } from "../../../db";
@@ -13,7 +14,11 @@ export async function GET(request: Request) {
       listTasks(userId),
       getDb().select().from(migrationClaims).where(eq(migrationClaims.id, "initial")),
     ]);
-    return Response.json({ tasks: rows, canImport: Boolean(env.MIGRATION_PAYLOAD && env.MIGRATION_KEY && !claimed.length) });
+    const headers = new Headers({ "Cache-Control": "private, no-store" });
+    // Only a verified Telegram launch can prepare later keyboard opens.
+    if (request.headers.get("x-telegram-init-data") && env.TELEGRAM_BOT_TOKEN)
+      headers.set("Set-Cookie", await keyboardCookie(userId, env.TELEGRAM_BOT_TOKEN));
+    return Response.json({ tasks: rows, canImport: Boolean(env.MIGRATION_PAYLOAD && env.MIGRATION_KEY && !claimed.length) }, { headers });
   }
   catch { return Response.json({ error: "Не удалось загрузить задачи" }, { status: 500 }); }
 }

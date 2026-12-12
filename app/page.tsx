@@ -26,6 +26,8 @@ type TelegramWebApp = {
   onEvent?: (event: string, handler: () => void) => void;
   offEvent?: (event: string, handler: () => void) => void;
   initData: string;
+  platform?: string;
+  sendData?: (data: string) => void;
   ready: () => void;
   expand: () => void;
 };
@@ -34,9 +36,46 @@ declare global {
     Telegram?: { WebApp: TelegramWebApp };
   }
 }
-const telegramHeaders = () => ({
-  "x-telegram-init-data": window.Telegram?.WebApp?.initData ?? "",
-});
+const keyboardLaunch = () =>
+  new URLSearchParams(location.search).get("keyboard");
+function telegramHeaders(): Record<string, string> {
+  const tag = keyboardLaunch();
+  const headers: Record<string, string> = {
+    "x-telegram-init-data": window.Telegram?.WebApp?.initData ?? "",
+  };
+  if (tag !== null) headers["x-doonext-keyboard"] = tag;
+  return headers;
+}
+
+function KeyboardLogin({ en }: { en: boolean }) {
+  const tg = window.Telegram?.WebApp;
+  const [failed, setFailed] = useState(false);
+  const canSend =
+    tg?.sendData && tg.platform && tg.platform !== "unknown" && !failed;
+  return (
+    <div className="login-box">
+      <p>
+        {en
+          ? "Open Tasks next to the message field once to sign in on this device."
+          : "Для входа на этом устройстве один раз нажми «Задачи» рядом с полем ввода."}
+      </p>
+      {canSend && (
+        <button
+          className="primary-button"
+          onClick={() => {
+            try {
+              tg.sendData?.("doonext:open");
+            } catch {
+              setFailed(true);
+            }
+          }}
+        >
+          {en ? "Get a sign-in button in chat" : "Получить кнопку входа в чате"}
+        </button>
+      )}
+    </div>
+  );
+}
 
 type Task = {
   id: string;
@@ -786,7 +825,11 @@ export default function Home() {
           </div>
         )}
         {signin ? (
-          <TelegramLogin en={en} />
+          keyboardLaunch() !== null ? (
+            <KeyboardLogin en={en} />
+          ) : (
+            <TelegramLogin en={en} />
+          )
         ) : loading ? (
           <div className="empty">{en ? "Loading…" : "Загрузка…"}</div>
         ) : view === "history" ? (

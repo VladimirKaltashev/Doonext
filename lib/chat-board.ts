@@ -62,12 +62,12 @@ export async function board(input: Input) {
         rows.map((row) => ({ ...row, sourceText: null, captureKey: null })),
       );
   const today = moscowToday();
-  const home = (text: string) =>
+  const home = async (text: string) =>
     Response.json({
       method: "sendMessage",
       chat_id: chat,
       text,
-      reply_markup: keyboard(en),
+      reply_markup: await keyboard(chat, en),
     });
   const children = (id: string) =>
     db
@@ -387,8 +387,8 @@ export async function board(input: Input) {
     if (!input.forward && command.startsWith("/"))
       return home(
         tr(
-          "Открой «Обзор» или пришли новое дело.",
-          "Tap Up next or send a task.",
+          "Нажми «Открыть задачи» или пришли новое дело.",
+          "Tap Open tasks or send a task.",
         ),
       );
     if (!input.message || !command)
@@ -406,12 +406,12 @@ export async function board(input: Input) {
     return Response.json({
       method: "sendMessage",
       chat_id: chat,
-      text: tr("Календарь и история", "Calendar and history"),
+      text: tr("Doonext · Мои задачи", "Doonext · My tasks"),
       reply_markup: {
         inline_keyboard: [
           [
             {
-              text: tr("Открыть Mini App", "Open Mini App"),
+              text: tr("Открыть задачи", "Open tasks"),
               web_app: { url: siteUrl },
             },
           ],

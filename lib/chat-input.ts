@@ -18,6 +18,7 @@ export const commands: Record<string, string> = {
   "/panel": "panel",
   "/app": "app",
   "Открыть задачи": "app",
+  "Open tasks": "app",
   "Ближайшие сроки": "week",
   Задачи: "all",
   Today: "today",

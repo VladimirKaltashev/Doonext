@@ -50,7 +50,7 @@ export function usePreferences() {
     const media = matchMedia("(prefers-color-scheme: dark)");
     function apply() {
       const auto =
-        tg?.initData && tg.colorScheme
+        (tg?.initData || (tg?.platform && tg.platform !== "unknown")) && tg.colorScheme
           ? tg.colorScheme
           : media.matches
             ? "dark"
