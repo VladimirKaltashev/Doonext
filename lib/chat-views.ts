@@ -1,6 +1,6 @@
 import { agenda, suggest, upcoming, type Item } from "./next-task";
 import { quickDueDate } from "./bot-task-dates";
-import { b, type Rows } from "./chat-ui";
+import { b, keyboard, type Rows } from "./chat-ui";
 
 export const clip = (s: string, n = 40) =>
   Array.from(s).length > n
@@ -25,9 +25,17 @@ export function view(chat: number, en: boolean, edit?: number) {
     });
   const missing = () =>
     render(tr("Этой задачи уже нет.", "This task is no longer available."));
+  const todayLabel = quickDueDate("today"),
+    tomorrowLabel = quickDueDate("tomorrow");
+  const dayLabel = (day?: string | null) =>
+    day === todayLabel
+      ? tr("Сегодня", "Today")
+      : day === tomorrowLabel
+        ? tr("Завтра", "Tomorrow")
+        : day?.split("-").reverse().join(".");
   const label = (t: Item) =>
     [
-      t.dueDate?.split("-").reverse().join("."),
+      dayLabel(t.dueDate),
       t.dueTime,
       t.estimateMinutes && t.estimateMinutes + tr(" мин", " min"),
     ]
@@ -59,52 +67,46 @@ export function view(chat: number, en: boolean, edit?: number) {
   const budget = () =>
     render(tr("Сколько времени есть?", "How much time do you have?"), [
       [10, 30, 60].map((m) => b(m + tr(" мин", " min"), "d:pick:" + m + ":0")),
-      [nav[1]],
     ]);
-  function panel(items: Item[], today: string) {
-    const tasks = upcoming(items, today).slice(0, 4);
-    const tomorrow = quickDueDate("tomorrow");
-    const rows = tasks.map((t) => {
+  function panel(items: Item[], today: string, home = false) {
+    const tasks = upcoming(items, today).slice(0, 3);
+    const lines = tasks.map((t) => {
       const date = t.due?.slice(0, 10);
       const time = t.due?.slice(11);
-      const when =
-        date === today
-          ? tr("Сегодня", "Today")
-          : date === tomorrow
-            ? tr("Завтра", "Tomorrow")
-            : date?.slice(5).split("-").reverse().join(".");
-      const title = t.project
-        ? clip(t.project, 11) + " › " + clip(t.title, 14)
-        : clip(t.title, 25);
       return [
-        b(
-          [
-            [when, time && time !== "23:59" ? time : null]
-              .filter(Boolean)
-              .join(" "),
-            title,
-          ]
-            .filter(Boolean)
-            .join(" · "),
-          "d:open:" + t.id,
-        ),
-      ];
+        [dayLabel(date), time && (time !== "23:59" || t.dueTime) ? time : null]
+          .filter(Boolean)
+          .join(" "),
+        t.project
+          ? clip(t.project, 12) + " › " + clip(t.title, 16)
+          : clip(t.title, 30),
+      ]
+        .filter(Boolean)
+        .join(" · ");
     });
-    return render(
-      tasks.length
-        ? tr("Ближайшие дела", "Up next")
+    const title = tasks.length
+      ? tr("Ближайшие дела", "Up next")
+      : items.length
+        ? tr("Дела на паузе до завтра.", "Tasks are paused until tomorrow.")
         : tr(
-            "Пока свободно. Перешли сюда задание.",
-            "All clear. Forward a task here.",
-          ),
+            "Перешли задание или напиши «Завтра в 17 созвон». Время московское.",
+            "Forward a task or type “Call tomorrow at 17:00”. Times are in Moscow.",
+          );
+    if (home)
+      return Response.json({
+        method: "sendMessage",
+        chat_id: chat,
+        text: [title, ...lines].join("\n"),
+        reply_markup: keyboard(en),
+      });
+    const rows = tasks.map((t, i) => [b(lines[i], "d:open:" + t.id)]);
+    return render(title, [
+      ...rows,
       [
-        ...rows,
-        [10, 30, 60].map((m) =>
-          b(m + tr(" мин", " min"), "d:pick:" + m + ":0"),
-        ),
-        [b(tr("Обновить", "Refresh"), "d:panel"), nav[1]],
+        ...(items.length ? [nav[1]] : []),
+        b(tr("Настройки", "Settings"), "reminders:show"),
       ],
-    );
+    ]);
   }
   function overview(items: Item[], today: string, mode: string, id: string) {
     // Project cards already expose their unfinished steps. Keep separately dated or
@@ -166,10 +168,14 @@ export function view(chat: number, en: boolean, edit?: number) {
       rows.push([
         b(tr("Прошёл срок · ", "Overdue · ") + late.length, "d:late"),
       ]);
-    rows.push([
-      nav[0],
-      mode === "all" ? b(tr("Сегодня", "Today"), "d:today") : nav[1],
-    ]);
+    rows.push(
+      mode === "all"
+        ? [
+            b(tr("Сегодня", "Today"), "d:today"),
+            b(tr("На неделе", "This week"), "d:week"),
+          ]
+        : [nav[1]],
+    );
     const heading =
       mode === "today"
         ? tr("Сегодня", "Today")
@@ -211,8 +217,8 @@ export function view(chat: number, en: boolean, edit?: number) {
       t.estimateMinutes
         ? tr("Хватит " + minutes + " мин", "Fits in " + minutes + " min")
         : tr(
-            "Можно начать за " + minutes + " мин · оценка не задана",
-            "Use " + minutes + " min to get started · no estimate",
+            "Есть " + minutes + " мин на первый шаг",
+            "Take " + minutes + " min for the first step",
           ),
       t.focused ? tr("в фокусе", "in focus") : "",
     ]

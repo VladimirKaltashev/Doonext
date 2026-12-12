@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { getDb } from "../db";
 import { chatPreferences } from "../db/schema";
 
@@ -9,17 +9,7 @@ export const b = (text: string, callback_data: string) => ({
 });
 export type Rows = ReturnType<typeof b>[][];
 export function keyboard(en: boolean) {
-  const rows = en
-    ? [
-        ["What's next?", "Today"],
-        ["This week", "All tasks"],
-        ["Up next", "Settings"],
-      ]
-    : [
-        ["Что дальше?", "Сегодня"],
-        ["На неделе", "Все дела"],
-        ["Обзор", "Настройки"],
-      ];
+  const rows = en ? [["Up next", "What's next?"]] : [["Обзор", "Что дальше?"]];
   return {
     keyboard: rows.map((row) => row.map((text) => ({ text }))),
     resize_keyboard: true,
@@ -62,53 +52,18 @@ export async function languageFor(chat: number) {
   return prefs?.language === "en";
 }
 
-// A reply keyboard and inline controls cannot be attached to the same message.
-// Send one silent, versioned introduction per chat and keep all subsequent actions inline.
-export async function welcome(
-  chat: number,
-  force: boolean,
-  lang?: "ru" | "en",
-) {
-  const userId = "tg:" + chat,
-    db = getDb(),
-    version = 2;
-  const previous = (
-    await db
-      .select()
-      .from(chatPreferences)
-      .where(eq(chatPreferences.userId, userId))
-  )[0];
-  const language = lang || previous?.language || "ru",
-    en = language === "en";
-  if (!force && previous?.menuVersion === version) return en;
-  const fields = { menuVersion: version, ...(lang ? { language: lang } : {}) };
-  const [fresh] = await db
+// Only install a reply keyboard on navigation. A normal capture needs a single
+// message with inline date buttons, including on the first use after an update.
+export async function menuLanguage(chat: number, language?: "ru" | "en") {
+  const db = getDb(),
+    userId = "tg:" + chat;
+  const [saved] = await db
     .insert(chatPreferences)
-    .values({ userId, language, menuVersion: version })
+    .values({ userId, language: language ?? "ru", menuVersion: 3 })
     .onConflictDoUpdate({
       target: chatPreferences.userId,
-      set: fields,
-      setWhere: force
-        ? undefined
-        : sql`${chatPreferences.menuVersion} < ${version}`,
+      set: { menuVersion: 3, ...(language ? { language } : {}) },
     })
     .returning();
-  if (fresh) {
-    try {
-      await telegram("sendMessage", {
-        chat_id: chat,
-        disable_notification: true,
-        text: en
-          ? "Forward a task or type “Call tomorrow at 17:00”. Pick a time budget with What’s next? to resume. Times are in Moscow.\n/menu · /panel · /ru"
-          : "Перешли задание или напиши «Завтра в 17 созвон». Когда освободишься, нажми «Что дальше?». Время московское.\n/menu — кнопки · /panel — обзор · /en",
-        reply_markup: keyboard(en),
-      });
-    } catch {
-      await db
-        .update(chatPreferences)
-        .set({ menuVersion: 0 })
-        .where(eq(chatPreferences.userId, userId));
-    }
-  }
-  return en;
+  return saved.language === "en";
 }

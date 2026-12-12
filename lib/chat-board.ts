@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { getDb } from "../db";
-import { tasks, reminderSettings } from "../db/schema";
+import { tasks } from "../db/schema";
 import {
   moscowToday,
   quickDueDate,
@@ -79,14 +79,48 @@ export async function board(input: Input) {
     change(id, { inProgress: false, pausedUntil: quickDueDate("tomorrow") });
   const done = (id: string) =>
     updateTask(userId, id, { completed: true, inProgress: false });
+  // Capture is complete before any buttons appear. No extra Telegram message or
+  // project/notification queries are required for an ordinary new task.
+  function receipt(t: Item) {
+    if (t.completed) return card(t);
+    const act = (name: string, key: string) => b(name, "d:" + key + ":" + t.id);
+    const steps = proposedSteps(t.sourceText || t.title);
+    const when = label(t);
+    const summary = [t.title, when].filter(Boolean).join("\n");
+    if (steps.length)
+      return render(summary, [
+        [
+          act(tr("Предложить этапы", "Suggest steps"), "preview"),
+          act(tr("Срок", "Deadline"), "when"),
+        ],
+      ]);
+    if (t.dueDate)
+      return render(summary, [
+        [
+          act(tr("Перенести", "Move"), "when"),
+          act(tr("Открыть", "Open"), "details"),
+        ],
+      ]);
+    const question =
+      /(?:^|\s)(?:сдать|сдача|дз|дедлайн|отчёт|отчет)(?:\s|$)/iu.test(t.title)
+        ? tr("Когда сдавать?", "When is it due?")
+        : tr("На когда?", "When?");
+    return render(summary + "\n" + question, [
+      [
+        act(tr("Сегодня", "Today"), "todayDue"),
+        act(tr("Завтра", "Tomorrow"), "tomorrow"),
+        act(tr("Другая дата", "Other date"), "date"),
+      ],
+    ]);
+  }
+
   async function card(
     t: Item,
     notice = "",
     extra: Rows = [],
   ): Promise<Response> {
     if (!t) return missing();
-    const id = t.id;
-    const act = (name: string, key: string) => b(name, "d:" + key + ":" + id);
+    const act = (name: string, key: string) => b(name, "d:" + key + ":" + t.id);
     if (t.completed) {
       const next = t.parentId
         ? (await children(t.parentId)).find((s) => !s.completed)
@@ -97,38 +131,23 @@ export async function board(input: Input) {
           ? tr("\nВсе этапы готовы.", "\nAll steps done.")
           : "";
       return render(tr("Готово · ", "Done · ") + t.title + summary, [
-        ...(next
-          ? [[b(tr("Продолжить", "Continue"), "d:open:" + next.id)]]
-          : []),
-        [act(tr("Вернуть", "Reopen"), "undo")],
-        ...(t.parentId
-          ? [[b(tr("К этапам", "Project steps"), "d:open:" + t.parentId)]]
-          : []),
-        nav,
+        [
+          act(tr("Вернуть", "Undo"), "undo"),
+          next
+            ? b(tr("Продолжить", "Continue"), "d:open:" + next.id)
+            : t.parentId
+              ? b(tr("К проекту", "Project"), "d:open:" + t.parentId)
+              : b(tr("Обзор", "Up next"), "d:panel"),
+        ],
       ]);
     }
-    const [steps, parent, settings] = await Promise.all([
-      t.parentId ? [] : children(id),
+    const [steps, parent] = await Promise.all([
+      t.parentId ? [] : children(t.id),
       t.parentId ? one(t.parentId) : null,
-      t.dueDate
-        ? db
-            .select()
-            .from(reminderSettings)
-            .where(eq(reminderSettings.userId, userId))
-        : [],
     ]);
     const pending = steps.filter((s) => !s.completed);
     const paused = t.pausedUntil && t.pausedUntil > today;
-    const rows: Rows = [...extra];
     const note = t.resumeNote || parent?.resumeNote;
-    const original = parent?.captureKey ? parent : t;
-    if (
-      original.captureKey?.split(":").length === 3 &&
-      (notice || note || parent || (t.sourceText && t.sourceText.length > 240))
-    )
-      rows.push([
-        b(tr("Открыть исходник", "Show original"), "d:original:" + original.id),
-      ]);
     const parts = [
       notice,
       parent?.title,
@@ -145,56 +164,30 @@ export async function board(input: Input) {
           ? tr("В фокусе", "In focus")
           : "",
       note ? tr("Остановился здесь · ", "Resume here · ") + note : "",
-    ];
-    if (t.dueDate && settings[0]?.scope === "off")
-      parts.push(tr("Напоминания выключены", "Reminders off"));
-    if (steps.length)
-      parts.push(
-        tr("Этапы · ", "Steps · ") +
+      steps.length
+        ? tr("Этапы · ", "Steps · ") +
           (steps.length - pending.length) +
           tr(" из ", " of ") +
-          steps.length,
-      );
-    if (pending.length) {
-      parts.push(tr("Дальше · ", "Next · ") + pending[0].title);
-      rows.push([
-        b(tr("Открыть этап", "Open step"), "d:open:" + pending[0].id),
-        b(tr("Этап готов", "Step done"), "d:done:" + pending[0].id),
-      ]);
-    }
-    if (
-      !t.parentId &&
-      !steps.length &&
-      proposedSteps(t.sourceText || t.title).length
-    )
-      rows.push([act(tr("Предложить этапы", "Suggest steps"), "preview")]);
-    rows.push([
-      paused || !t.inProgress
-        ? act(
-            note || paused
-              ? tr("Продолжить", "Resume")
-              : tr("В фокус", "Focus"),
-            "go",
-          )
-        : act(tr("На сегодня хватит", "Pause for today"), "pause"),
-      pending.length
-        ? act(tr("Все этапы", "Steps"), "list")
-        : act(tr("Готово", "Done"), "done"),
-    ]);
-    rows.push([
-      act(tr("Срок", "Deadline"), "when"),
-      act(tr("Прогресс", "Progress"), "progress"),
-    ]);
-    if (parent)
-      rows.push([b(tr("К проекту", "Project"), "d:open:" + parent.id)]);
-    if (t.dueDate && !settings.length)
-      rows.push([
-        b(tr("Настроить напоминания", "Set reminders"), "reminders:show"),
-      ]);
-    rows.push([
-      act(tr("Ещё", "More"), "more"),
-      b(tr("Обзор", "Up next"), "d:panel"),
-    ]);
+          steps.length
+        : "",
+      pending.length ? tr("Дальше · ", "Next · ") + pending[0].title : "",
+    ];
+    const primary = pending.length
+      ? b(tr("Открыть этап", "Open step"), "d:open:" + pending[0].id)
+      : act(tr("Готово", "Done"), "done");
+    const secondary = paused
+      ? act(tr("Продолжить", "Resume"), "go")
+      : t.inProgress
+        ? act(tr("На паузу", "Pause"), "pause")
+        : act(tr("Срок", "Deadline"), "when");
+    const rows: Rows = [
+      [
+        primary,
+        ...(extra.length ? [] : [secondary]),
+        act(tr("Ещё", "More"), "more"),
+      ],
+      ...extra,
+    ];
     return render(parts.filter(Boolean).join("\n"), rows);
   }
   if (widget) {
@@ -307,6 +300,14 @@ export async function board(input: Input) {
         updated ? tr("Сохранил", "Saved") : prompts[mode],
       );
     }
+    if (
+      !t.dueDate &&
+      !/^(?:на|перенеси на|move to)\s/iu.test(command) &&
+      moveIntent("move task to " + command)
+    ) {
+      const updated = await answer(t, "date", command, input.message);
+      if (updated) return card(updated);
+    }
     const shift = /^(?:на|перенеси на|move to)\s+(.+)$/iu.exec(command);
     if (shift) {
       const date = moveIntent("move task to " + shift[1]);
@@ -385,7 +386,10 @@ export async function board(input: Input) {
   if (!action) {
     if (!input.forward && command.startsWith("/"))
       return home(
-        "/panel · /today · /week · /all · /next · /settings · /app · /en · /ru",
+        tr(
+          "Открой «Обзор» или пришли новое дело.",
+          "Tap Up next or send a task.",
+        ),
       );
     if (!input.message || !command)
       return home(
@@ -394,7 +398,7 @@ export async function board(input: Input) {
           "Send text or add a caption to your file.",
         ),
       );
-    return card(await add(command, input.message));
+    return receipt(await add(command, input.message));
   }
   const [mode, id, arg] = action.split(":");
   if (mode === "next") return budget();
@@ -411,12 +415,20 @@ export async function board(input: Input) {
               web_app: { url: siteUrl },
             },
           ],
-          nav,
         ],
       },
     });
   if (
-    ["today", "week", "all", "pick", "widget", "panel", "late"].includes(mode)
+    [
+      "today",
+      "week",
+      "all",
+      "pick",
+      "widget",
+      "panel",
+      "home",
+      "late",
+    ].includes(mode)
   ) {
     const items = await active();
     if (mode === "widget") {
@@ -441,7 +453,8 @@ export async function board(input: Input) {
         return panel(items, today);
       }
     }
-    if (mode === "panel") return panel(items, today);
+    if (mode === "panel" || mode === "home")
+      return panel(items, today, mode === "home");
     if (mode === "pick") {
       const selected = choice(items, today, Number(id), Number(arg) || 0);
       if (!selected)
@@ -472,6 +485,9 @@ export async function board(input: Input) {
     return ask(t, mode, prompts[mode]);
   }
   switch (mode) {
+    case "details":
+    case "open":
+      return card(t);
     case "unfocus":
       return card(await change(id, { inProgress: false }));
     case "go": {
@@ -532,6 +548,9 @@ export async function board(input: Input) {
               ],
             ]
           : []),
+        ...(t.parentId
+          ? [[b(tr("К проекту", "Project"), "d:open:" + t.parentId)]]
+          : []),
         back,
       ]);
     case "list": {
@@ -564,7 +583,9 @@ export async function board(input: Input) {
           ],
           [
             btn(tr("Другая дата", "Custom date"), "date"),
-            btn(tr("Снять срок", "No deadline"), "clear"),
+            ...(t.dueDate
+              ? [btn(tr("Снять срок", "No deadline"), "clear")]
+              : []),
           ],
           back,
         ],
@@ -599,22 +620,44 @@ export async function board(input: Input) {
                 : today,
         }),
       );
-    case "more":
+    case "more": {
+      const focus = t.inProgress
+        ? btn(tr("Убрать из фокуса", "Remove focus"), "unfocus")
+        : btn(tr("В фокус", "Focus"), "go");
+      const paused = t.pausedUntil && t.pausedUntil > today;
       return render(t.title, [
         [
-          btn(tr("Переименовать", "Rename"), "rename"),
-          btn(tr("Минуты", "Minutes"), "duration"),
+          btn(tr("Прогресс", "Progress"), "progress"),
+          ...(paused || t.inProgress
+            ? [btn(tr("Срок", "Deadline"), "when")]
+            : []),
         ],
         [
-          btn(tr("Исходный текст", "Original text"), "source"),
-          btn(tr("На паузу", "Pause"), "pause"),
+          focus,
+          ...(!paused && !t.inProgress
+            ? [btn(tr("Пауза до завтра", "Pause for today"), "pause")]
+            : []),
         ],
-        ...(t.inProgress
-          ? [[btn(tr("Убрать из фокуса", "Remove focus"), "unfocus")]]
-          : []),
-        [btn(tr("Удалить…", "Delete…"), "confirm")],
-        back,
+        [btn(tr("Изменить", "Edit"), "editTask"), ...back],
       ]);
+    }
+    case "editTask": {
+      const parent = t.parentId ? await one(t.parentId) : null;
+      const original = parent?.captureKey ? parent : t;
+      return render(t.title, [
+        [
+          btn(tr("Название", "Title"), "rename"),
+          btn(tr("Длительность", "Duration"), "duration"),
+        ],
+        ...(original.sourceText || original.captureKey?.split(":").length === 3
+          ? [[b(tr("Исходник", "Original"), "d:source:" + original.id)]]
+          : []),
+        [
+          btn(tr("Удалить…", "Delete…"), "confirm"),
+          btn(tr("Назад", "Back"), "more"),
+        ],
+      ]);
+    }
     case "confirm":
       return render(
         tr(

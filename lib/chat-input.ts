@@ -37,6 +37,17 @@ export const commands: Record<string, string> = {
   "что у меня сегодня?": "today",
   "что дальше?": "next",
 };
+export function taskTitle(title: string) {
+  // Shorten only explicit first-person requests. Preserve the unedited source separately.
+  const short = title.replace(
+    /^(?:мне (?:нужно|надо)|я (?:должен|должна)|i (?:need|have) to)\s+(?=\S)/iu,
+    "",
+  );
+  const visible = short.replace(/(^|\s)дз(?=\s|[.,!?]|$)/giu, "$1ДЗ");
+  return short === title
+    ? visible
+    : visible.charAt(0).toUpperCase() + visible.slice(1);
+}
 export function taskInput(chat: number) {
   const db = getDb(),
     userId = "tg:" + chat;
@@ -57,6 +68,7 @@ export function taskInput(chat: number) {
       .insert(tasks)
       .values({
         ...parsed,
+        title: taskTitle(parsed.title),
         id: crypto.randomUUID(),
         userId,
         captureKey,

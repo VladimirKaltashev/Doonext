@@ -52,11 +52,11 @@ export async function ensureCallbackUpdates() {
         `Could not enable Telegram callback updates: ${result.description ?? response.status}`,
       );
   }
-  lastChecked = Date.now();
   await setupMenu(token);
+  lastChecked = Date.now();
 }
 
-// Fill missing entries without replacing owner-defined commands or descriptions.
+// Limit command suggestions without disabling legacy shortcuts or unrelated custom commands.
 async function setupMenu(token: string) {
   async function call<T>(method: string, payload: object = {}) {
     const response = await fetch(
@@ -75,32 +75,64 @@ async function setupMenu(token: string) {
   const [old, about, menu] = await Promise.all([
     call<{ command: string; description: string }[]>("getMyCommands"),
     call<{ description: string }>("getMyDescription"),
-    call<{ type: string; web_app?: { url: string } }>("getChatMenuButton"),
+    call<{ type: string; text?: string; web_app?: { url: string } }>(
+      "getChatMenuButton",
+    ),
   ]);
-  const additions = [
-    ["panel", "Ближайшие дела"],
-    ["menu", "Показать клавиатуру"],
-    ["en", "English"],
-    ["ru", "Русский"],
-    ["today", "Сегодня"],
-    ["next", "Выбрать дело по времени"],
-    ["week", "Ближайшие семь дней"],
-    ["all", "Все дела"],
-    ["app", "Календарь и история в Mini App"],
-    ["settings", "Настроить напоминания"],
-  ]
-    .filter(([name]) => !old.some((c) => c.command === name))
-    .map(([command, description]) => ({ command, description }));
-  if (additions.length && old.length + additions.length <= 100)
-    await call("setMyCommands", { commands: [...old, ...additions] });
-  // Replace only our own Mini App shortcut, keeping it available via /app.
+  const managed = new Set([
+    "start",
+    "help",
+    "cancel",
+    "menu",
+    "settings",
+    "app",
+    "today",
+    "week",
+    "all",
+    "panel",
+    "next",
+    "deadlines",
+    "widget",
+    "en",
+    "ru",
+  ]);
+  const commands = [
+    { command: "menu", description: "Показать кнопки" },
+    { command: "settings", description: "Напоминания и язык" },
+    ...old.filter((c) => !managed.has(c.command)),
+  ];
+  const changes =
+    commands.length !== old.length ||
+    commands.some(
+      (c, i) =>
+        old[i]?.command !== c.command || old[i]?.description !== c.description,
+    );
+  if (changes && commands.length <= 100) {
+    await call("setMyCommands", { commands });
+    const verified = await call<{ command: string }[]>("getMyCommands");
+    if (
+      verified.length !== commands.length ||
+      commands.some((c, i) => c.command !== verified[i]?.command)
+    )
+      throw new Error("Failed to verify bot commands");
+    console.info("Doonext commands verified · " + verified.length);
+  }
+  const main = { type: "web_app", text: "Задачи", web_app: { url: siteUrl } };
   if (
-    menu.type === "web_app" &&
-    menu.web_app?.url.replace(/\/?$/, "/") === siteUrl &&
-    (old.some((c) => c.command === "app") ||
-      old.length + additions.length <= 100)
-  )
-    await call("setChatMenuButton", { menu_button: { type: "commands" } });
+    menu.type !== "web_app" ||
+    (menu.web_app?.url.replace(/\/?$/, "/") === siteUrl &&
+      menu.text !== main.text)
+  ) {
+    await call("setChatMenuButton", { menu_button: main });
+    const verified = await call<typeof main>("getChatMenuButton");
+    if (
+      verified.type !== "web_app" ||
+      verified.web_app?.url.replace(/\/?$/, "/") !== siteUrl ||
+      verified.text !== main.text
+    )
+      throw new Error("Failed to verify bot menu");
+    console.info("Doonext Mini App button verified");
+  }
   if (!about.description)
     await call("setMyDescription", {
       description:

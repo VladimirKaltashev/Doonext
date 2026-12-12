@@ -97,9 +97,14 @@ test("private Telegram webhook, D1 migrations, interactive steps and recovery", 
     });
   assert.equal(await post({}, "wrong"), 403);
   const start = await send(1, "/start");
-  assert.equal(requests[0].reply_markup.is_persistent, true);
-  assert.equal(requests.length, 1);
-  assert.match(start.text, /Пока свободно/);
+  assert.equal(start.reply_markup.is_persistent, true);
+  assert.equal(requests.length, 0);
+  assert.deepEqual(
+    start.reply_markup.keyboard.map((row) => row.map((b) => b.text)),
+    [["Обзор", "Что дальше?"]],
+  );
+  assert.match(start.text, /Перешли задание/);
+  assert.doesNotMatch(start.text, /\/menu|\/panel|\/en/);
   assert.equal(
     (
       await send(24, "/app")
@@ -207,13 +212,21 @@ test("private Telegram webhook, D1 migrations, interactive steps and recovery", 
   const buttons = fallback.reply_markup.inline_keyboard
     .flat()
     .map((b) => b.callback_data);
-  for (const m of [10, 30, 60])
-    assert.ok(buttons.includes("d:pick:" + m + ":0"));
+  assert.ok(buttons.length <= 5);
+  assert.ok(buttons.includes("d:all"));
+  const budget = await send(29, "Что дальше?");
+  assert.deepEqual(
+    budget.reply_markup.inline_keyboard.flat().map((b) => b.text),
+    ["10 мин", "30 мин", "60 мин"],
+  );
   assert.equal((await tap("d:panel")).method, "editMessageText");
-  assert.match((await send(14, "/en")).text, /Today/);
-  assert.match((await send(15, "/settings")).text, /Which tasks/);
+  assert.match((await send(14, "/en")).text, /English/);
+  const settings = await send(15, "/settings");
+  assert.match(settings.text, /Reminders/);
+  assert.equal(settings.reply_markup.inline_keyboard.flat().length, 3);
+  assert.match((await tap("reminders:choose")).text, /Which tasks/);
   assert.match((await send(16, "Call tomorrow at 19:00")).text, /19:00/);
-  assert.match((await send(17, "/ru")).text, /Сегодня/);
+  assert.match((await send(17, "/ru")).text, /русский/);
   const forwarded = await post({
     message: {
       message_id: 18,
@@ -301,22 +314,37 @@ async function loadWorker(path, env, mock) {
   return mod.exports;
 }
 
-test("scheduler keeps custom commands and makes the in-chat menu the entry point", async () => {
+test("scheduler prunes legacy suggestions and restores the direct Mini App button", async () => {
   const calls = {};
   const results = {
     getWebhookInfo: { allowed_updates: ["message", "inline_query"] },
-    getMyCommands: [{ command: "custom", description: "Owner command" }],
-    getChatMenuButton: {
-      type: "web_app",
-      web_app: {
-        url: "https://telegram-zadachi-vlad-2026.vladongold.chatgpt.site/",
-      },
-    },
+    getMyCommands: [
+      { command: "custom", description: "Owner command" },
+      ...[
+        "start",
+        "today",
+        "all",
+        "menu",
+        "settings",
+        "en",
+        "ru",
+        "app",
+        "widget",
+        "panel",
+        "next",
+        "week",
+      ].map((command) => ({ command, description: "Old" })),
+    ],
+    getChatMenuButton: { type: "commands" },
     getMyDescription: { description: "Owner intro" },
   };
   const mock = async (url, options) => {
     const method = url.split("/").at(-1);
     calls[method] = options ? JSON.parse(options.body) : {};
+    if (method === "setMyCommands")
+      results.getMyCommands = calls[method].commands;
+    if (method === "setChatMenuButton")
+      results.getChatMenuButton = calls[method].menu_button;
     return Response.json({ ok: true, result: results[method] ?? true });
   };
   const { ensureCallbackUpdates } = await loadWorker(
@@ -331,10 +359,15 @@ test("scheduler keeps custom commands and makes the in-chat menu the entry point
     "callback_query",
     "widget_query",
   ]);
-  assert.deepEqual(calls.setChatMenuButton.menu_button, { type: "commands" });
+  assert.deepEqual(calls.setChatMenuButton.menu_button, {
+    type: "web_app",
+    text: "Задачи",
+    web_app: {
+      url: "https://telegram-zadachi-vlad-2026.vladongold.chatgpt.site/",
+    },
+  });
   const names = calls.setMyCommands.commands.map((c) => c.command);
-  for (const cmd of ["custom", "panel", "app", "today", "next", "all", "menu"])
-    assert.ok(names.includes(cmd));
+  assert.deepEqual(names, ["menu", "settings", "custom"]);
   assert.ok(!calls.setMyDescription);
 });
 
@@ -371,5 +404,113 @@ test("reminder contains next step and progress, honors opt-out, and is sent only
     messages[0].reply_markup.inline_keyboard[0][1].callback_data,
     "d:when:p",
   );
+  db.close();
+});
+
+test("one task message gets one short reply, including on an existing v36 chat", async () => {
+  const { db, DB } = testDatabase();
+  const calls = [];
+  const { POST } = await loadWorker(
+    "app/api/telegram/webhook/route.ts",
+    {
+      DB,
+      TELEGRAM_BOT_ID: "42",
+      TELEGRAM_WEBHOOK_SECRET: "test",
+      TELEGRAM_BOT_TOKEN: "mock",
+    },
+    async (url, options) => {
+      calls.push([url.split("/").at(-1), JSON.parse(options.body)]);
+      return Response.json({ ok: true, result: { message_id: 333 } });
+    },
+  );
+  const chat = { id: 6, type: "private" },
+    from = { id: 6 };
+  const post = async (payload) => {
+    const res = await POST(
+      new Request("https://test.invalid", {
+        method: "POST",
+        headers: { "x-telegram-bot-api-secret-token": "test" },
+        body: JSON.stringify(payload),
+      }),
+    );
+    assert.equal(res.status, 200);
+    const content = await res.text();
+    return content ? JSON.parse(content) : null;
+  };
+  const send = (message_id, text, reply) =>
+    post({
+      message: { message_id, text, from, chat, reply_to_message: reply },
+    });
+  const tap = (data) =>
+    post({
+      callback_query: {
+        id: "c",
+        message: { message_id: 29, chat },
+        data,
+        from,
+      },
+    });
+  const keys = (m) => m.reply_markup.inline_keyboard.flat();
+  const labels = (m) => keys(m).map((b) => b.text);
+  db.exec(
+    "insert into chat_preferences (user_id, menu_version, language) values ('tg:6',2,'ru')",
+  );
+  const input = "Мне надо сдать дз по английскому";
+  const reply = await send(1, input);
+  assert.equal(calls.length, 0);
+  assert.equal(reply.text, "Сдать ДЗ по английскому\nКогда сдавать?");
+  assert.deepEqual(labels(reply), ["Сегодня", "Завтра", "Другая дата"]);
+  assert.equal(
+    db.prepare("select source_text from tasks").get().source_text,
+    input,
+  );
+  assert.equal(db.prepare("select due_date from tasks").get().due_date, null);
+  const dated = await send(2, "Мне нужно отправить письмо завтра в 17");
+  assert.equal(calls.length, 0);
+  assert.match(dated.text, /Отправить письмо\nЗавтра · 17:00/);
+  assert.deepEqual(labels(dated), ["Перенести", "Открыть"]);
+  const changed = await tap(keys(reply)[1].callback_data);
+  assert.equal(changed.method, "editMessageText");
+  assert.deepEqual(labels(changed), ["Готово", "Срок", "Ещё"]);
+  assert.match(changed.text, /Завтра/);
+  const more = await tap(keys(changed)[2].callback_data);
+  assert.ok(labels(more).includes("Прогресс"));
+  const undated = await send(3, "Купить молоко");
+  const card = await send(4, "Сегодня", {
+    message_id: 32,
+    from: { id: 42 },
+    reply_markup: undated.reply_markup,
+  });
+  assert.match(card.text, /Купить молоко\nСегодня/);
+  assert.equal(db.prepare("select count(*) n from tasks").get().n, 3);
+  const other = await send(5, "Сходить в музей");
+  await tap(keys(other)[2].callback_data);
+  assert.equal(calls.at(-1)[1].reply_markup.force_reply, true);
+  assert.match(
+    (await send(6, "Завтра в 14:30", { message_id: 333 })).text,
+    /Завтра · 14:30/,
+  );
+  assert.equal(db.prepare("select count(*) n from tasks").get().n, 4);
+  const menu = await send(7, "/menu");
+  assert.equal(menu.reply_markup.keyboard.flat().length, 2);
+  assert.equal(menu.reply_markup.keyboard.length, 1);
+  assert.equal(
+    db
+      .prepare(
+        "select menu_version v from chat_preferences where user_id='tg:6'",
+      )
+      .get().v,
+    3,
+  );
+  const en = await send(8, "/en");
+  assert.deepEqual(
+    en.reply_markup.keyboard.flat().map((b) => b.text),
+    ["Up next", "What's next?"],
+  );
+  assert.deepEqual(labels(await send(9, "I need to buy milk")), [
+    "Today",
+    "Tomorrow",
+    "Other date",
+  ]);
   db.close();
 });

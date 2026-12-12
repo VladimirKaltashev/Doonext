@@ -162,7 +162,7 @@ export default function Home() {
   useEffect(() => {
     if (!ready) return;
     window.Telegram?.WebApp?.ready();
-    window.Telegram?.WebApp?.expand();
+    // Leave the initial height to Telegram so the chat can stay visible.
     // refresh waits for the network response before updating state.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void refresh();

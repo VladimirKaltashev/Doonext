@@ -12,7 +12,12 @@ import {
   quickDueDate,
   type QuickDate,
 } from "../../../../lib/bot-task-dates";
-import { languageFor, keyboard, welcome } from "../../../../lib/chat-ui";
+import {
+  languageFor,
+  keyboard,
+  menuLanguage,
+  telegram,
+} from "../../../../lib/chat-ui";
 import { board } from "../../../../lib/chat-board";
 import { createTask } from "../../../../lib/tasks";
 
@@ -200,6 +205,40 @@ async function settingsMessage(
     : en
       ? "Not set"
       : "Не настроены";
+  return settingsResponse(
+    chatId,
+    (en ? "Reminders · " : "Напоминания · ") + current,
+    {
+      inline_keyboard: [
+        [
+          {
+            text: en ? "Reminders" : "Напоминания",
+            callback_data: "reminders:choose",
+          },
+          {
+            text: en ? "Русский" : "English",
+            callback_data: en ? "lang:ru" : "lang:en",
+          },
+        ],
+        [{ text: en ? "Up next" : "Обзор", callback_data: "d:panel" }],
+      ],
+    },
+    messageId,
+  );
+}
+
+async function reminderChoices(
+  chatId: number,
+  userId: string,
+  messageId?: number,
+  en = false,
+) {
+  const setting = await getSetting(userId);
+  const current = setting
+    ? scopeText(setting.scope, en)
+    : en
+      ? "Not set"
+      : "Не настроены";
   const scopes: Scope[] = ["all", "urgent", "urgent_important", "off"];
   return settingsResponse(
     chatId,
@@ -226,13 +265,7 @@ async function settingsMessage(
               ],
             ]
           : []),
-        [
-          {
-            text: en ? "Русский" : "English",
-            callback_data: en ? "lang:ru" : "lang:en",
-          },
-          { text: en ? "All tasks" : "Все дела", callback_data: "d:all" },
-        ],
+        [{ text: en ? "Back" : "Назад", callback_data: "reminders:show" }],
       ],
     },
     messageId,
@@ -547,11 +580,16 @@ export async function POST(request: Request) {
     }
     if (data === "lang:en" || data === "lang:ru") {
       await answerCallback(callback.id);
-      const en = await welcome(
+      const en = await menuLanguage(
         callback.from.id,
-        true,
         data === "lang:en" ? "en" : "ru",
       );
+      await telegram("sendMessage", {
+        chat_id: callback.from.id,
+        text: en ? "Language changed to English." : "Выбран русский язык.",
+        disable_notification: true,
+        reply_markup: keyboard(en),
+      }).catch(() => {});
       return settingsMessage(
         callback.from.id,
         userId,
@@ -568,6 +606,7 @@ export async function POST(request: Request) {
     const dateOnlyMatch = /^reminders:dateonly:(720|840|900|1080)$/.exec(data);
     if (
       data === "reminders:show" ||
+      data === "reminders:choose" ||
       data === "reminders:dateonly" ||
       scopeMatch ||
       leadMatch ||
@@ -578,6 +617,10 @@ export async function POST(request: Request) {
         const chatId = callback.message.chat.id;
         const messageId = callback.message.message_id;
         const en = await languageFor(chatId);
+        if (data === "reminders:choose") {
+          await answerCallback(callback.id);
+          return reminderChoices(chatId, userId, messageId, en);
+        }
         if (scopeMatch) {
           const scope = scopeMatch[1] as Scope;
           if (scope === "off") {
@@ -641,22 +684,29 @@ export async function POST(request: Request) {
     const start =
       !!message.text &&
       !message.forward_origin &&
-      /^\/(start|menu|help|en|ru)(@\w+)?(\s|$)/.test(command);
-    const en = await welcome(
-      chat,
-      start,
-      start && command === "/en"
-        ? "en"
-        : start && command === "/ru"
-          ? "ru"
-          : undefined,
-    );
-    if (start)
-      return await board({
+      /^\/(start|menu|help|en|ru)(?:@\w+)?(?:\s|$)/.exec(command)?.[1];
+    if (start) {
+      const en = await menuLanguage(
         chat,
-        command: /^\/(en|ru)\b/.test(command) ? "/today" : "/panel",
-        en,
-      });
+        start === "en" || start === "ru" ? start : undefined,
+      );
+      if (start === "ru" || start === "en")
+        return send(
+          chat,
+          en ? "Language changed to English." : "Выбран русский язык.",
+          keyboard(en),
+        );
+      if (start === "help")
+        return send(
+          chat,
+          en
+            ? "Forward a message or type “Call tomorrow at 17:00”. Times are in Moscow."
+            : "Перешли сообщение или напиши «Завтра в 17 созвон». Время московское.",
+          keyboard(en),
+        );
+      return await board({ chat, en, action: "d:home" });
+    }
+    const en = await languageFor(chat);
     if (!message.forward_origin && message.text) {
       if (["Настроить", "Настройки", "Settings", "/settings"].includes(command))
         return await settingsMessage(chat, userId, undefined, en);
@@ -729,7 +779,7 @@ export async function POST(request: Request) {
             ?.flat()
             .map(
               (btn) =>
-                /^d:progress:([a-f0-9-]{36})$/.exec(
+                /^d:(?:progress|more|details|when|todayDue|tomorrow|date|preview|editTask):([a-f0-9-]{36})$/.exec(
                   btn.callback_data || "",
                 )?.[1],
             )
