@@ -187,7 +187,15 @@ test("private Telegram webhook, D1 migrations, interactive steps and recovery", 
   assert.equal(requests.at(-1).message_id, 12);
   assert.equal(requests.at(-1).from_chat_id, 7);
   rejectWidget = true;
-  assert.equal((await send(13, "/widget")).method, "sendMessage");
+  const fallback = await send(13, "/widget");
+  assert.equal(fallback.method, "sendMessage");
+  assert.match(fallback.text, /Ближайшие дела/);
+  const buttons = fallback.reply_markup.inline_keyboard
+    .flat()
+    .map((b) => b.callback_data);
+  for (const m of [10, 30, 60])
+    assert.ok(buttons.includes("d:pick:" + m + ":0"));
+  assert.equal((await tap("d:panel")).method, "editMessageText");
   assert.match((await send(14, "/en")).text, /Today/);
   assert.match((await send(15, "/settings")).text, /Which tasks/);
   assert.match((await send(16, "Call tomorrow at 19:00")).text, /19:00/);
@@ -218,6 +226,15 @@ test("private Telegram webhook, D1 migrations, interactive steps and recovery", 
   assert.equal(
     db.prepare("select count(*) n from tasks where title='secret'").get().n,
     0,
+  );
+  await act("note");
+  const cancelled = requests.length + 100;
+  await send(21, "/cancel");
+  const result = await send(22, "stale", cancelled);
+  assert.doesNotMatch(result.text, /stale/);
+  assert.equal(
+    db.prepare("select resume_note n from tasks where id=?").get(id).n,
+    "Обсудили бюджет",
   );
   db.close();
 });

@@ -1,4 +1,4 @@
-import { agenda, suggest, type Item } from "./next-task";
+import { agenda, suggest, upcoming, type Item } from "./next-task";
 import { quickDueDate } from "./bot-task-dates";
 import { b, type Rows } from "./chat-ui";
 
@@ -61,6 +61,50 @@ export function view(chat: number, en: boolean, edit?: number) {
       [10, 30, 60].map((m) => b(m + tr(" мин", " min"), "d:pick:" + m + ":0")),
       [nav[1]],
     ]);
+  function panel(items: Item[], today: string) {
+    const tasks = upcoming(items, today).slice(0, 4);
+    const rows = tasks.map((t) => {
+      const date = t.due?.slice(0, 10);
+      const time = t.due?.slice(11);
+      const when =
+        date === today
+          ? tr("Сегодня", "Today")
+          : date === quickDueDate("tomorrow")
+            ? tr("Завтра", "Tomorrow")
+            : date?.slice(5).split("-").reverse().join(".");
+      const title = t.project
+        ? clip(t.project, 11) + " › " + clip(t.title, 14)
+        : clip(t.title, 25);
+      return [
+        b(
+          [
+            [when, time && time !== "23:59" ? time : null]
+              .filter(Boolean)
+              .join(" "),
+            title,
+          ]
+            .filter(Boolean)
+            .join(" · "),
+          "d:open:" + t.id,
+        ),
+      ];
+    });
+    return render(
+      tasks.length
+        ? tr("Ближайшие дела", "Up next")
+        : tr(
+            "Пока свободно. Перешли сюда задание.",
+            "All clear. Forward a task here.",
+          ),
+      [
+        ...rows,
+        [10, 30, 60].map((m) =>
+          b(m + tr(" мин", " min"), "d:pick:" + m + ":0"),
+        ),
+        [b(tr("Обновить", "Refresh"), "d:panel"), nav[1]],
+      ],
+    );
+  }
   function overview(items: Item[], today: string, mode: string, id: string) {
     const all = agenda(items, today);
     const late = all.filter((t) => t.due && t.due.slice(0, 10) < today);
@@ -177,5 +221,16 @@ export function view(chat: number, en: boolean, edit?: number) {
         : [];
     return { t, why, rows };
   }
-  return { tr, nav, render, missing, label, prompts, budget, overview, choice };
+  return {
+    tr,
+    nav,
+    render,
+    missing,
+    label,
+    prompts,
+    budget,
+    overview,
+    choice,
+    panel,
+  };
 }

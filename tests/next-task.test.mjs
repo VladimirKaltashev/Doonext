@@ -80,3 +80,13 @@ test("month names, standalone times, English and conflicting dates", () => {
     null,
   );
 });
+
+test("an old deadline cannot bury current work, but deliberate focus matters", () => {
+  const old = { ...task, id: "old", dueDate: "2026-10-01", priority: 0 };
+  const fresh = { ...task, dueDate: "2026-12-14" };
+  assert.equal(suggest([old, fresh], today, 10)[0].id, "A");
+  assert.equal(
+    suggest([{ ...old, inProgress: true }, fresh], today, 10)[0].id,
+    "old",
+  );
+});

@@ -51,6 +51,12 @@ export function actionable(items: Item[], today: string) {
       (t.parentId ? first.get(t.parentId)?.id === t.id : !first.has(t.id)),
   );
 }
+export function upcoming(items: Item[], today: string) {
+  return actionable(items, today).sort(
+    (a, b) =>
+      Number((a.due || "9999") < today) - Number((b.due || "9999") < today),
+  );
+}
 export function suggest(items: Item[], today: string, minutes: number) {
   const options = actionable(items, today).filter(
     (t) => !t.estimateMinutes || t.estimateMinutes <= minutes,
@@ -59,7 +65,7 @@ export function suggest(items: Item[], today: string, minutes: number) {
   const score = (t: (typeof options)[number]) => {
     const date = t.due?.slice(0, 10);
     return (
-      (date === today ? 64 : 0) +
+      (date === today ? 64 : date && date < today && !t.focused ? -64 : 0) +
       (t.importance === 0 ? 32 : 0) +
       (t.focused ? 16 : 0) +
       (t.context ? 8 : 0) +

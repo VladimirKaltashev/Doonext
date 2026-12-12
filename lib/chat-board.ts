@@ -28,8 +28,18 @@ type Input = {
 export async function board(input: Input) {
   const { chat, edit, command = "", widget, en = false } = input,
     userId = "tg:" + chat;
-  const { tr, nav, render, missing, label, prompts, budget, overview, choice } =
-    view(chat, en, edit);
+  const {
+    tr,
+    nav,
+    render,
+    missing,
+    label,
+    prompts,
+    budget,
+    overview,
+    choice,
+    panel,
+  } = view(chat, en, edit);
   const { change, add, addSteps, ask, promptFor, answer } = taskInput(chat);
   const db = getDb();
   const own = eq(tasks.userId, userId);
@@ -304,7 +314,9 @@ export async function board(input: Input) {
   }
   const [mode, id, arg] = action.split(":");
   if (mode === "next") return budget();
-  if (["today", "week", "all", "pick", "widget", "late"].includes(mode)) {
+  if (
+    ["today", "week", "all", "pick", "widget", "panel", "late"].includes(mode)
+  ) {
     const items = await active();
     if (mode === "widget") {
       try {
@@ -318,10 +330,17 @@ export async function board(input: Input) {
           reply_markup: { inline_keyboard: [nav] },
         });
         return new Response(null, { status: 200 });
-      } catch {
-        /* Render ordinary buttons if the provider refuses widgets. */
+      } catch (error) {
+        const tag =
+          error instanceof Error &&
+          /^Telegram [0-9]{3}( [A-Za-z_ ]+)?$/.test(error.message)
+            ? error.message
+            : "transport";
+        console.warn("Doonext widget fallback · " + tag);
+        return panel(items, today);
       }
     }
+    if (mode === "panel") return panel(items, today);
     if (mode === "pick") {
       const selected = choice(items, today, Number(id), Number(arg) || 0);
       if (!selected)

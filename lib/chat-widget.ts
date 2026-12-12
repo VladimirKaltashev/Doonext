@@ -1,4 +1,4 @@
-import { actionable, suggest, type Item } from "./next-task";
+import { upcoming, suggest, type Item } from "./next-task";
 const bytes = new TextEncoder();
 
 export function widgetData(
@@ -10,13 +10,13 @@ export function widgetData(
 ) {
   const choices = minutes
     ? suggest(items, today, minutes)
-    : actionable(items, today);
-  // Show today's actions before the overdue backlog. Keep the original deadline visible.
-  if (!minutes)
-    choices.sort(
-      (a, b) =>
-        Number((a.due || "9999") < today) - Number((b.due || "9999") < today),
-    );
+    : upcoming(items, today);
+  const short = (value: string, max: number) => {
+    const letters = Array.from(value);
+    return letters.length <= max
+      ? value
+      : letters.slice(0, max - 1).join("") + "…";
+  };
   const rows = choices.slice(0, minutes ? 1 : 4).map((t) => {
     const [day, hour] = t.due?.split("T") || [];
     const date =
@@ -35,14 +35,14 @@ export function widgetData(
       .join(" · ");
     return [
       t.id,
-      Array.from((t.project ? t.project + " › " : "") + t.title)
-        .slice(0, 48)
-        .join(""),
+      t.project
+        ? short(t.project, 18) + " › " + short(t.title, 27)
+        : short(t.title, 48),
       detail,
-      minutes ? t.context?.slice(0, 72) : undefined,
+      minutes && t.context ? short(t.context, 72) : undefined,
     ];
   });
-  const payload = { rows, minutes, notice, en };
+  const payload = { rows, minutes, notice, en, at: Date.now() };
   while (rows.length && bytes.encode(JSON.stringify(payload)).length > 1024)
     rows.pop();
   return JSON.stringify(payload);
@@ -50,12 +50,16 @@ export function widgetData(
 
 // The HTML never contains task content. User strings only reach textContent.
 export const widgetHtml = `<style>
-body{padding-bottom:12px}
+body{padding-bottom:12px;overflow-wrap:anywhere}
+h3{margin:2px 0;font-size:16px}
+#controls{display:flex;gap:4px}
+#controls button{flex:1;min-height:40px;padding:6px 2px}
+.row{box-sizing:border-box;min-height:40px;white-space:normal}
 #items{margin:4px 0 8px}
 .row{display:block;text-align:left;background:transparent;color:var(--tg-theme-text-color);padding:7px 0;width:100%;border-bottom:1px solid var(--tg-theme-secondary-bg-color)}
 .row:active{opacity:.5}
 small{display:block;color:var(--tg-theme-hint-color);margin-top:2px}
-button{padding:8px;margin-right:3px}
+button{padding:8px}
 #again{color:var(--tg-theme-link-color);background:transparent;padding-left:0}
 </style>
 <h3 id="title">Doonext</h3><div id="items"></div>
@@ -86,13 +90,25 @@ function draw(raw){
  }else [10,30,60].forEach(function(m){button(nav,m+tx(' мин',' min'),'pick:'+m)});
  el('again').textContent=page?tx('Все дела','Overview'):tx('Обновить','Refresh')
 }
-function ask(action,silent){
- if(busy)return;busy=true;last=Date.now();
- if(!silent)el('title').textContent=tx('Секунду…','One moment…');
- api.request(action).then(function(a){busy=false;draw(a.result)},function(){
- busy=false;el('title').textContent=tx('Нет связи. Обнови список','Offline. Tap refresh')
- })
+function fail(err){
+ busy=false;
+ var reason=err&&err.code;
+ el('title').textContent=reason==='RATE_LIMITED'||reason==='BUSY'?tx('Повтори через пару секунд','Try again in a moment'):
+ reason==='NOT_ALLOWED'?tx('Открой /all в чате','Open /all in chat'):
+ tx('Нет ответа. Обнови список','No reply. Tap refresh')
 }
-draw(api.chatData);api.ready();ask('refresh',true);
-api.onEvent('activated',function(){if(Date.now()-last>6000)ask(page?'pick:'+page:'refresh',true)});
+function ask(action,silent){
+ if(busy){if(!silent)el('title').textContent=tx('Обновляю. Повтори через секунду','Updating. Try again shortly');return}
+ busy=true;last=Date.now();
+ if(!silent)el('title').textContent=tx('Секунду…','One moment…');
+ try{
+ api.request(action).then(function(a){
+   busy=false;try{draw(a.result)}catch(e){fail(e)}
+ },fail)
+ }catch(e){fail(e)}
+}
+try{draw(api.chatData);last=JSON.parse(api.chatData).at||0}catch(e){fail(e)}
+api.ready();
+function refresh(){if(Date.now()-last>6000)ask(page?'pick:'+page:'refresh',true)}
+refresh();api.onEvent('activated',refresh);
 </script>`;

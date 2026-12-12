@@ -41,9 +41,16 @@ export async function telegram(method: string, payload: object) {
   );
   const body = (await res.json()) as {
     ok: boolean;
+    description?: string;
     result?: { message_id: number };
   };
-  if (!body.ok) throw new Error("Telegram request failed");
+  if (!body.ok) {
+    // Only permit short static error labels. Never log payloads, URLs, or chat IDs.
+    const label = body.description?.match(
+      /^(?:Bad Request: |Forbidden: )?([A-Za-z_ ]{1,72})$/,
+    )?.[1];
+    throw new Error("Telegram " + res.status + (label ? " " + label : ""));
+  }
   return body.result;
 }
 

@@ -1,7 +1,11 @@
 import { env } from "cloudflare:workers";
-import { and, eq } from "drizzle-orm";
+import { and, eq, like } from "drizzle-orm";
 import { getDb } from "../../../../db";
-import { botTaskDrafts, reminderSettings } from "../../../../db/schema";
+import {
+  botTaskDrafts,
+  chatPrompts,
+  reminderSettings,
+} from "../../../../db/schema";
 import {
   displayDueDate,
   parseChatDate,
@@ -653,10 +657,21 @@ export async function POST(request: Request) {
       if (["Настроить", "Настройки", "Settings", "/settings"].includes(command))
         return await settingsMessage(chat, userId, undefined, en);
       if (command === "/cancel") {
-        await getDb()
-          .delete(botTaskDrafts)
-          .where(eq(botTaskDrafts.userId, userId));
-        return send(chat, "Готово. Можно добавить новое дело.");
+        const db = getDb();
+        await db.batch([
+          db.delete(botTaskDrafts).where(eq(botTaskDrafts.userId, userId)),
+          db
+            .update(chatPrompts)
+            .set({ expires: 0 })
+            .where(like(chatPrompts.key, userId + ":%")),
+        ]);
+        return send(
+          chat,
+          en
+            ? "Cancelled. Your tasks are unchanged."
+            : "Ввод отменён. Дела остались на месте.",
+          keyboard(en),
+        );
       }
       if (!message.reply_to_message && parseChatDate(command)) {
         const [draft] = await getDb()
