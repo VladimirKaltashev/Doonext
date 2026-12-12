@@ -13,12 +13,12 @@ export function keyboard(en: boolean) {
     ? [
         ["What's next?", "Today"],
         ["This week", "All tasks"],
-        ["Widget", "Settings"],
+        ["Up next", "Settings"],
       ]
     : [
         ["Что дальше?", "Сегодня"],
         ["На неделе", "Все дела"],
-        ["Виджет", "Настройки"],
+        ["Обзор", "Настройки"],
       ];
   return {
     keyboard: rows.map((row) => row.map((text) => ({ text }))),
@@ -71,7 +71,7 @@ export async function welcome(
 ) {
   const userId = "tg:" + chat,
     db = getDb(),
-    version = 1;
+    version = 2;
   const previous = (
     await db
       .select()
@@ -99,8 +99,8 @@ export async function welcome(
         chat_id: chat,
         disable_notification: true,
         text: en
-          ? "Forward a task or type “Call tomorrow at 17:00”. Pick a time budget with What’s next? to resume. Times are in Moscow.\n/menu · /widget · /ru"
-          : "Перешли задание или напиши «Завтра в 17 созвон». Когда освободишься, нажми «Что дальше?». Время московское.\n/menu — кнопки · /widget — обзор · /en",
+          ? "Forward a task or type “Call tomorrow at 17:00”. Pick a time budget with What’s next? to resume. Times are in Moscow.\n/menu · /panel · /ru"
+          : "Перешли задание или напиши «Завтра в 17 созвон». Когда освободишься, нажми «Что дальше?». Время московское.\n/menu — кнопки · /panel — обзор · /en",
         reply_markup: keyboard(en),
       });
     } catch {

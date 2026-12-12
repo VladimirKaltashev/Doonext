@@ -1,7 +1,8 @@
 import { env } from "cloudflare:workers";
 
-const webhookUrl =
-  "https://telegram-zadachi-vlad-2026.vladongold.chatgpt.site/api/telegram/webhook";
+export const siteUrl =
+  "https://telegram-zadachi-vlad-2026.vladongold.chatgpt.site/";
+const webhookUrl = siteUrl + "api/telegram/webhook";
 let lastChecked = 0;
 
 type TelegramResult<T> = { ok: boolean; result?: T; description?: string };
@@ -71,11 +72,13 @@ async function setupMenu(token: string) {
     if (!data.ok || !data.result) throw new Error("Menu configuration failed");
     return data.result;
   }
-  const [old, about] = await Promise.all([
+  const [old, about, menu] = await Promise.all([
     call<{ command: string; description: string }[]>("getMyCommands"),
     call<{ description: string }>("getMyDescription"),
+    call<{ type: string; web_app?: { url: string } }>("getChatMenuButton"),
   ]);
   const additions = [
+    ["panel", "Ближайшие дела"],
     ["menu", "Показать клавиатуру"],
     ["en", "English"],
     ["ru", "Русский"],
@@ -83,13 +86,21 @@ async function setupMenu(token: string) {
     ["next", "Выбрать дело по времени"],
     ["week", "Ближайшие семь дней"],
     ["all", "Все дела"],
-    ["widget", "Обзор в чате"],
+    ["app", "Календарь и история в Mini App"],
     ["settings", "Настроить напоминания"],
   ]
     .filter(([name]) => !old.some((c) => c.command === name))
     .map(([command, description]) => ({ command, description }));
   if (additions.length && old.length + additions.length <= 100)
     await call("setMyCommands", { commands: [...old, ...additions] });
+  // Replace only our own Mini App shortcut, keeping it available via /app.
+  if (
+    menu.type === "web_app" &&
+    menu.web_app?.url.replace(/\/?$/, "/") === siteUrl &&
+    (old.some((c) => c.command === "app") ||
+      old.length + additions.length <= 100)
+  )
+    await call("setChatMenuButton", { menu_button: { type: "commands" } });
   if (!about.description)
     await call("setMyDescription", {
       description:

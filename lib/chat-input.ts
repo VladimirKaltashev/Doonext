@@ -12,14 +12,19 @@ export const commands: Record<string, string> = {
   "Что дальше?": "next",
   "На неделе": "week",
   "Все дела": "all",
-  Виджет: "widget",
+  Виджет: "panel",
+  Обзор: "panel",
+  "Up next": "panel",
+  "/panel": "panel",
+  "/app": "app",
+  "Открыть задачи": "app",
   "Ближайшие сроки": "week",
   Задачи: "all",
   Today: "today",
   "What's next?": "next",
   "This week": "week",
   "All tasks": "all",
-  Widget: "widget",
+  Widget: "panel",
   "/today": "today",
   "/next": "next",
   "/week": "week",
@@ -103,14 +108,12 @@ export function taskInput(chat: number) {
       reply_markup: { force_reply: true },
     });
     if (!sent?.message_id) throw new Error("Prompt failed");
-    await db
-      .insert(chatPrompts)
-      .values({
-        key: key(sent.message_id),
-        mode,
-        taskId: t.id,
-        expires: Date.now() + 86400000,
-      });
+    await db.insert(chatPrompts).values({
+      key: key(sent.message_id),
+      mode,
+      taskId: t.id,
+      expires: Date.now() + 86400000,
+    });
     await db.delete(chatPrompts).where(lt(chatPrompts.expires, Date.now()));
     return new Response(null, { status: 200 });
   }

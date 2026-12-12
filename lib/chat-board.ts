@@ -12,6 +12,7 @@ import { deleteTask, updateTask } from "./tasks";
 import { widgetHtml, widgetData } from "./chat-widget";
 import { b, keyboard, telegram, type Rows } from "./chat-ui";
 import { clip, view } from "./chat-views";
+import { siteUrl } from "./telegram-webhook";
 import { commands, taskInput } from "./chat-input";
 
 type Input = {
@@ -19,6 +20,7 @@ type Input = {
   en?: boolean;
   message?: number;
   reply?: number;
+  cardId?: string;
   edit?: number;
   command?: string;
   action?: string;
@@ -85,14 +87,26 @@ export async function board(input: Input) {
     if (!t) return missing();
     const id = t.id;
     const act = (name: string, key: string) => b(name, "d:" + key + ":" + id);
-    if (t.completed)
-      return render(tr("Готово · ", "Done · ") + t.title, [
+    if (t.completed) {
+      const next = t.parentId
+        ? (await children(t.parentId)).find((s) => !s.completed)
+        : null;
+      const summary = next
+        ? tr("\nДальше · ", "\nNext · ") + next.title
+        : t.parentId
+          ? tr("\nВсе этапы готовы.", "\nAll steps done.")
+          : "";
+      return render(tr("Готово · ", "Done · ") + t.title + summary, [
+        ...(next
+          ? [[b(tr("Продолжить", "Continue"), "d:open:" + next.id)]]
+          : []),
         [act(tr("Вернуть", "Reopen"), "undo")],
         ...(t.parentId
           ? [[b(tr("К этапам", "Project steps"), "d:open:" + t.parentId)]]
           : []),
         nav,
       ]);
+    }
     const [steps, parent, settings] = await Promise.all([
       t.parentId ? [] : children(id),
       t.parentId ? one(t.parentId) : null,
@@ -157,7 +171,9 @@ export async function board(input: Input) {
     rows.push([
       paused || !t.inProgress
         ? act(
-            note || paused ? tr("Продолжить", "Resume") : tr("Начать", "Start"),
+            note || paused
+              ? tr("Продолжить", "Resume")
+              : tr("В фокус", "Focus"),
             "go",
           )
         : act(tr("На сегодня хватит", "Pause for today"), "pause"),
@@ -175,7 +191,10 @@ export async function board(input: Input) {
       rows.push([
         b(tr("Настроить напоминания", "Set reminders"), "reminders:show"),
       ]);
-    rows.push([act(tr("Ещё", "More"), "more"), nav[1]]);
+    rows.push([
+      act(tr("Ещё", "More"), "more"),
+      b(tr("Обзор", "Up next"), "d:panel"),
+    ]);
     return render(parts.filter(Boolean).join("\n"), rows);
   }
   if (widget) {
@@ -261,6 +280,71 @@ export async function board(input: Input) {
       return card(updated);
     }
   }
+  // An explicit reply to a signed-in bot card keeps its task context.
+  if (
+    input.cardId &&
+    input.message &&
+    !input.forward &&
+    command &&
+    !command.startsWith("/")
+  ) {
+    const t = await one(input.cardId);
+    if (!t || t.completed) return card(t);
+    const note =
+      /^(?:остановился|остановилась|продолжить с|resume at|note|заметка)\s*[:—-]?\s+([\s\S]+)/iu.exec(
+        command,
+      );
+    if (note || /^\d+\s*\/\s*\d+$/.test(command)) {
+      const mode = note ? "note" : "count";
+      const updated = await answer(
+        t,
+        mode,
+        note?.[1] || command,
+        input.message,
+      );
+      return card(
+        updated || t,
+        updated ? tr("Сохранил", "Saved") : prompts[mode],
+      );
+    }
+    const shift = /^(?:на|перенеси на|move to)\s+(.+)$/iu.exec(command);
+    if (shift) {
+      const date = moveIntent("move task to " + shift[1]);
+      if (!date) return card(t, prompts.date);
+      return render(
+        t.title +
+          "\n" +
+          tr("Перенести на ", "Move to ") +
+          date.date.split("-").reverse().join(".") +
+          (date.time || t.dueTime ? " " + (date.time || t.dueTime) : "") +
+          "?",
+        [
+          [
+            b(
+              tr("Перенести", "Move"),
+              "d:set:" +
+                t.id +
+                ":" +
+                date.date.replaceAll("-", "") +
+                (date.time?.replace(":", "") || ""),
+            ),
+            b(tr("Отмена", "Cancel"), "d:open:" + t.id),
+          ],
+        ],
+      );
+    }
+    if (
+      !Object.hasOwn(commands, command) &&
+      !Object.hasOwn(commands, command.toLowerCase())
+    )
+      return card(
+        t,
+        tr(
+          "Ответь «12/30», «на пятницу» или «заметка …». Новое дело отправь отдельно.",
+          "Reply with “12/30”, “move to Friday” or “note …”. Send new tasks separately.",
+        ),
+      );
+  }
   if (!input.forward && command) {
     const free =
       /^(?:есть|у меня есть|i have) (10|30|60) (?:мин|минут|minutes|min)[.!]?$/iu.exec(
@@ -301,7 +385,7 @@ export async function board(input: Input) {
   if (!action) {
     if (!input.forward && command.startsWith("/"))
       return home(
-        "/today · /week · /all · /next · /widget · /settings · /en · /ru",
+        "/panel · /today · /week · /all · /next · /settings · /app · /en · /ru",
       );
     if (!input.message || !command)
       return home(
@@ -314,6 +398,23 @@ export async function board(input: Input) {
   }
   const [mode, id, arg] = action.split(":");
   if (mode === "next") return budget();
+  if (mode === "app")
+    return Response.json({
+      method: "sendMessage",
+      chat_id: chat,
+      text: tr("Календарь и история", "Calendar and history"),
+      reply_markup: {
+        inline_keyboard: [
+          [
+            {
+              text: tr("Открыть Mini App", "Open Mini App"),
+              web_app: { url: siteUrl },
+            },
+          ],
+          nav,
+        ],
+      },
+    });
   if (
     ["today", "week", "all", "pick", "widget", "panel", "late"].includes(mode)
   ) {
@@ -371,6 +472,8 @@ export async function board(input: Input) {
     return ask(t, mode, prompts[mode]);
   }
   switch (mode) {
+    case "unfocus":
+      return card(await change(id, { inProgress: false }));
     case "go": {
       if (t.parentId) await change(t.parentId, { pausedUntil: null });
       return card(await change(id, { inProgress: true, pausedUntil: null }));
@@ -506,6 +609,9 @@ export async function board(input: Input) {
           btn(tr("Исходный текст", "Original text"), "source"),
           btn(tr("На паузу", "Pause"), "pause"),
         ],
+        ...(t.inProgress
+          ? [[btn(tr("Убрать из фокуса", "Remove focus"), "unfocus")]]
+          : []),
         [btn(tr("Удалить…", "Delete…"), "confirm")],
         back,
       ]);

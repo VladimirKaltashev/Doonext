@@ -5,7 +5,7 @@ import { build } from "esbuild";
 import { readFileSync, readdirSync } from "node:fs";
 import { deflateSync } from "node:zlib";
 
-test("private Telegram webhook, D1 migrations, interactive steps and recovery", async () => {
+function testDatabase() {
   const db = new DatabaseSync(":memory:");
   for (const file of readdirSync("drizzle")
     .filter((n) => n.endsWith(".sql"))
@@ -26,6 +26,11 @@ test("private Telegram webhook, D1 migrations, interactive steps and recovery", 
     },
     batch: async (rows) => Promise.all(rows.map((r) => r.run())),
   };
+  return { db, DB };
+}
+
+test("private Telegram webhook, D1 migrations, interactive steps and recovery", async () => {
+  const { db, DB } = testDatabase();
   const code = await build({
     entryPoints: ["app/api/telegram/webhook/route.ts"],
     platform: "node",
@@ -49,6 +54,7 @@ test("private Telegram webhook, D1 migrations, interactive steps and recovery", 
   const env = {
     DB,
     TELEGRAM_WEBHOOK_SECRET: "test",
+    TELEGRAM_BOT_ID: "42",
     TELEGRAM_BOT_TOKEN: "mock",
   };
   new Function("module", "require", "fetch", code.outputFiles[0].text)(
@@ -90,9 +96,16 @@ test("private Telegram webhook, D1 migrations, interactive steps and recovery", 
       },
     });
   assert.equal(await post({}, "wrong"), 403);
-  await send(1, "/start");
+  const start = await send(1, "/start");
   assert.equal(requests[0].reply_markup.is_persistent, true);
-  assert.equal(requests[1].allow_queries, true);
+  assert.equal(requests.length, 1);
+  assert.match(start.text, /Пока свободно/);
+  assert.equal(
+    (
+      await send(24, "/app")
+    ).reply_markup.inline_keyboard[0][0].web_app.url.startsWith("https://"),
+    true,
+  );
   const first = await send(2, "Завтра в 17 созвон 30 мин");
   assert.match(first.text, /17:00/);
   await send(3, "Письмо");
@@ -117,6 +130,7 @@ test("private Telegram webhook, D1 migrations, interactive steps and recovery", 
   assert.match((await send(6, "12/30", requests.length + 100)).text, /12 . 30/);
   await send(7, "/widget");
   const widget = requests.at(-1);
+  assert.equal(widget.allow_queries, true);
   assert.ok(deflateSync(widget.html).length < 4096);
   assert.ok(Buffer.byteLength(widget.chat_data) <= 1024);
   const answer = await post({
@@ -235,6 +249,127 @@ test("private Telegram webhook, D1 migrations, interactive steps and recovery", 
   assert.equal(
     db.prepare("select resume_note n from tasks where id=?").get(id).n,
     "Обсудили бюджет",
+  );
+  const replyToCard = (message_id, text, bot = 42) =>
+    post({
+      message: {
+        message_id,
+        text,
+        chat,
+        from,
+        reply_to_message: {
+          message_id: 23,
+          from: { id: bot },
+          reply_markup: first.reply_markup,
+        },
+      },
+    });
+  assert.match((await replyToCard(25, "20/30")).text, /20 \/ 30/);
+  assert.match(
+    (await replyToCard(26, "заметка: продолжить с таблицы")).text,
+    /продолжить с таблицы/,
+  );
+  assert.match((await replyToCard(27, "на завтра")).text, /Перенести/);
+  await replyToCard(28, "24/30", 41);
+  assert.equal(
+    db.prepare("select units_done n from tasks where id=?").get(id).n,
+    20,
+  );
+  const firstStep = db
+    .prepare("select id from tasks where parent_id=? order by created_at")
+    .get(id).id;
+  const resultStep = await tap("d:done:" + firstStep);
+  assert.match(resultStep.text, /Дальше · Подпись/);
+  db.close();
+});
+
+async function loadWorker(path, env, mock) {
+  const output = await build({
+    entryPoints: [path],
+    platform: "node",
+    bundle: true,
+    write: false,
+    format: "cjs",
+    external: ["cloudflare:workers"],
+  });
+  const mod = { exports: {} };
+  new Function("module", "require", "fetch", output.outputFiles[0].text)(
+    mod,
+    () => ({ env }),
+    mock,
+  );
+  return mod.exports;
+}
+
+test("scheduler keeps custom commands and makes the in-chat menu the entry point", async () => {
+  const calls = {};
+  const results = {
+    getWebhookInfo: { allowed_updates: ["message", "inline_query"] },
+    getMyCommands: [{ command: "custom", description: "Owner command" }],
+    getChatMenuButton: {
+      type: "web_app",
+      web_app: {
+        url: "https://telegram-zadachi-vlad-2026.vladongold.chatgpt.site/",
+      },
+    },
+    getMyDescription: { description: "Owner intro" },
+  };
+  const mock = async (url, options) => {
+    const method = url.split("/").at(-1);
+    calls[method] = options ? JSON.parse(options.body) : {};
+    return Response.json({ ok: true, result: results[method] ?? true });
+  };
+  const { ensureCallbackUpdates } = await loadWorker(
+    "lib/telegram-webhook.ts",
+    { TELEGRAM_BOT_TOKEN: "test", TELEGRAM_WEBHOOK_SECRET: "test" },
+    mock,
+  );
+  await ensureCallbackUpdates();
+  assert.deepEqual(calls.setWebhook.allowed_updates, [
+    "message",
+    "inline_query",
+    "callback_query",
+    "widget_query",
+  ]);
+  assert.deepEqual(calls.setChatMenuButton.menu_button, { type: "commands" });
+  const names = calls.setMyCommands.commands.map((c) => c.command);
+  for (const cmd of ["custom", "panel", "app", "today", "next", "all", "menu"])
+    assert.ok(names.includes(cmd));
+  assert.ok(!calls.setMyDescription);
+});
+
+test("reminder contains next step and progress, honors opt-out, and is sent only once", async () => {
+  const { db, DB } = testDatabase();
+  const messages = [];
+  const { processReminders } = await loadWorker(
+    "lib/reminders.ts",
+    { DB, TELEGRAM_BOT_TOKEN: "test" },
+    async (_, options) => {
+      messages.push(JSON.parse(options.body));
+      return Response.json({ ok: true });
+    },
+  );
+  db.exec(`
+ INSERT INTO reminder_settings(user_id, scope, lead_minutes,updated_at) VALUES ('tg:2','all',30,'2026'),('tg:3','off',30,'2026');
+ INSERT INTO chat_preferences(user_id, language) VALUES ('tg:2','en');
+ INSERT INTO tasks(id,user_id,title,due_date,due_time,created_at,units_done,units_total,resume_note)
+ VALUES ('p','tg:2','Project <A>','2026-12-13','12:00','1',12,30,'Part & two'),
+ ('off','tg:3','Never','2026-12-13','12:00','2',null,null,null);
+ INSERT INTO tasks(id,user_id,title,parent_id,created_at,completed) VALUES
+ ('s1','tg:2','Skip','p','1',1),('s2','tg:2','Polish','p','2',0);
+ `);
+  const now = new Date("2026-12-13T08:31:00Z");
+  assert.deepEqual(await processReminders(now), { sent: 1, failed: 0 });
+  assert.deepEqual(await processReminders(now), { sent: 0, failed: 0 });
+  assert.equal(messages.length, 1);
+  assert.match(messages[0].text, /Project &lt;A&gt;/);
+  assert.match(messages[0].text, /Due in 29 min/);
+  assert.match(messages[0].text, /Next · Polish/);
+  assert.match(messages[0].text, /12 \/ 30/);
+  assert.match(messages[0].text, /Part &amp; two/);
+  assert.equal(
+    messages[0].reply_markup.inline_keyboard[0][1].callback_data,
+    "d:when:p",
   );
   db.close();
 });

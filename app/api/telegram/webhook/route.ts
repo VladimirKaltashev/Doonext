@@ -45,7 +45,11 @@ type Update = {
     audio?: { title?: string };
     video?: unknown;
     forward_origin?: unknown;
-    reply_to_message?: { message_id: number };
+    reply_to_message?: {
+      message_id: number;
+      from?: { id?: number };
+      reply_markup?: { inline_keyboard?: { callback_data?: string }[][] };
+    };
     text?: string;
     from?: { id?: number };
     chat?: Chat;
@@ -650,7 +654,7 @@ export async function POST(request: Request) {
     if (start)
       return await board({
         chat,
-        command: command.startsWith("/start") ? "/widget" : "/today",
+        command: /^\/(en|ru)\b/.test(command) ? "/today" : "/panel",
         en,
       });
     if (!message.forward_origin && message.text) {
@@ -718,9 +722,23 @@ export async function POST(request: Request) {
                 : "Видео"
               : "";
     if (!command && !media) return new Response(null, { status: 200 });
+    const reply = message.reply_to_message;
+    const cardId =
+      reply?.from?.id && String(reply.from.id) === env.TELEGRAM_BOT_ID
+        ? reply.reply_markup?.inline_keyboard
+            ?.flat()
+            .map(
+              (btn) =>
+                /^d:progress:([a-f0-9-]{36})$/.exec(
+                  btn.callback_data || "",
+                )?.[1],
+            )
+            .find(Boolean)
+        : undefined;
     return await board({
       chat,
       en,
+      cardId,
       command: command || media,
       message: message.message_id,
       reply: message.reply_to_message?.message_id,

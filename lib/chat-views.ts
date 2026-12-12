@@ -63,13 +63,14 @@ export function view(chat: number, en: boolean, edit?: number) {
     ]);
   function panel(items: Item[], today: string) {
     const tasks = upcoming(items, today).slice(0, 4);
+    const tomorrow = quickDueDate("tomorrow");
     const rows = tasks.map((t) => {
       const date = t.due?.slice(0, 10);
       const time = t.due?.slice(11);
       const when =
         date === today
           ? tr("Сегодня", "Today")
-          : date === quickDueDate("tomorrow")
+          : date === tomorrow
             ? tr("Завтра", "Tomorrow")
             : date?.slice(5).split("-").reverse().join(".");
       const title = t.project
@@ -106,7 +107,16 @@ export function view(chat: number, en: boolean, edit?: number) {
     );
   }
   function overview(items: Item[], today: string, mode: string, id: string) {
-    const all = agenda(items, today);
+    // Project cards already expose their unfinished steps. Keep separately dated or
+    // focused steps accessible without repeating a whole checklist for one deadline.
+    const all = agenda(items, today).filter(
+      (t) => !t.parentId || t.dueDate || t.inProgress,
+    );
+    if (mode === "all")
+      all.sort(
+        (a, b) =>
+          Number((a.due || "9999") < today) - Number((b.due || "9999") < today),
+      );
     const late = all.filter((t) => t.due && t.due.slice(0, 10) < today);
     const week = quickDueDate("week")!;
     const list =
