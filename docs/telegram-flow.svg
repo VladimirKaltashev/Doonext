@@ -1,54 +1,32 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="940" height="514" viewBox="0 0 940 514" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="940" height="390" viewBox="0 0 940 390" role="img" aria-labelledby="title desc">
 <title id="title">Doonext · Есть 30 минут</title>
-<desc id="desc">Нажми 30 мин в обзоре, чтобы открыть подходящий этап с заметкой и сроком.</desc>
+<desc id="desc">Нажми 30 мин в меню «Что дальше?», чтобы открыть подходящий этап с заметкой и сроком.</desc>
 <g font-family="Arial, Helvetica, sans-serif">
-<rect x="0" y="0" width="940" height="514" rx="20" fill="#eff4f8"/>
-<rect x="470" y="0" width="470" height="514" rx="20" fill="#17202d"/>
-<rect x="470" y="0" width="30" height="514" rx="0" fill="#17202d"/>
+<rect x="0" y="0" width="940" height="390" rx="20" fill="#eff4f8"/>
+<rect x="470" y="0" width="470" height="390" rx="20" fill="#17202d"/>
+<rect x="470" y="0" width="30" height="390" rx="0" fill="#17202d"/>
 <text x="37" y="48" fill="#36546e" font-size="18" font-weight="600" text-anchor="start">01    Выбери, сколько есть времени</text>
 <text x="507" y="48" fill="#c7d5ea" font-size="18" font-weight="600" text-anchor="start">02    Продолжи с того же места</text>
-<rect x="37" y="138" width="396" height="55" rx="12" fill="white"/>
-<text x="54" y="172" fill="#142334" font-size="19" font-weight="600" text-anchor="start">Ближайшие дела</text>
-<rect x="37" y="198" width="396" height="35" rx="8" fill="#dce6f0"/>
-<text x="235" y="221" fill="#1b334c" font-size="15" font-weight="500" text-anchor="middle">Завтра 17:00 · Защита › Доделать слай…</text>
-<rect x="37" y="238" width="396" height="35" rx="8" fill="#dce6f0"/>
-<text x="235" y="261" fill="#1b334c" font-size="15" font-weight="500" text-anchor="middle">Позвонить в типографию</text>
-<rect x="37" y="278" width="396" height="35" rx="8" fill="#dce6f0"/>
-<text x="235" y="301" fill="#1b334c" font-size="15" font-weight="500" text-anchor="middle">Забрать заказ</text>
-<rect x="37" y="318" width="128.66666666666666" height="35" rx="8" fill="#dce6f0"/>
-<text x="101.33333333333333" y="341" fill="#1b334c" font-size="15" font-weight="500" text-anchor="middle">10 мин</text>
-<rect x="170.66666666666666" y="318" width="128.66666666666666" height="35" rx="8" fill="#1267d6"/>
-<text x="235" y="341" fill="#ffffff" font-size="15" font-weight="500" text-anchor="middle">30 мин</text>
-<rect x="304.3333333333333" y="318" width="128.66666666666666" height="35" rx="8" fill="#dce6f0"/>
-<text x="368.66666666666663" y="341" fill="#1b334c" font-size="15" font-weight="500" text-anchor="middle">60 мин</text>
-<rect x="37" y="358" width="195.5" height="35" rx="8" fill="#dce6f0"/>
-<text x="134.75" y="381" fill="#1b334c" font-size="15" font-weight="500" text-anchor="middle">Обновить</text>
-<rect x="237.5" y="358" width="195.5" height="35" rx="8" fill="#dce6f0"/>
-<text x="335.25" y="381" fill="#1b334c" font-size="15" font-weight="500" text-anchor="middle">Все дела</text>
+<rect x="37" y="147" width="396" height="55" rx="12" fill="white"/>
+<text x="54" y="181" fill="#142334" font-size="19" font-weight="600" text-anchor="start">Сколько времени есть?</text>
+<rect x="37" y="207" width="128.66666666666666" height="35" rx="8" fill="#dce6f0"/>
+<text x="101.33333333333333" y="230" fill="#1b334c" font-size="15" font-weight="500" text-anchor="middle">10 мин</text>
+<rect x="170.66666666666666" y="207" width="128.66666666666666" height="35" rx="8" fill="#1267d6"/>
+<text x="235" y="230" fill="#ffffff" font-size="15" font-weight="500" text-anchor="middle">30 мин</text>
+<rect x="304.3333333333333" y="207" width="128.66666666666666" height="35" rx="8" fill="#dce6f0"/>
+<text x="368.66666666666663" y="230" fill="#1b334c" font-size="15" font-weight="500" text-anchor="middle">60 мин</text>
 <rect x="507" y="74" width="396" height="164" rx="12" fill="#243246"/>
 <text x="524" y="99" fill="#8fc9ff" font-size="14" font-weight="600" text-anchor="start">Хватит 30 мин</text>
 <text x="524" y="125" fill="#fff" font-size="18" font-weight="600" text-anchor="start">Защита  ›  Доделать слайды</text>
 <text x="524" y="148" fill="#c4d3e6" font-size="15" font-weight="400" text-anchor="start">25 мин</text>
-<text x="524" y="170" fill="#c4d3e6" font-size="15" font-weight="400" text-anchor="start">Срок проекта · 13.12.2026 · 17:00</text>
+<text x="524" y="170" fill="#c4d3e6" font-size="15" font-weight="400" text-anchor="start">Срок проекта · Завтра · 17:00</text>
 <text x="524" y="196" fill="#8fc9ff" font-size="14" font-weight="600" text-anchor="start">Остановился здесь</text>
 <text x="524" y="218" fill="#fff" font-size="16" font-weight="400" text-anchor="start">проверить график на слайде 8</text>
-<rect x="507" y="243" width="396" height="35" rx="8" fill="#303d50"/>
-<text x="705" y="266" fill="#ffffff" font-size="15" font-weight="500" text-anchor="middle">Другое дело</text>
+<rect x="507" y="243" width="195.5" height="35" rx="8" fill="#303d50"/>
+<text x="604.75" y="266" fill="#ffffff" font-size="15" font-weight="500" text-anchor="middle">Готово</text>
+<rect x="707.5" y="243" width="195.5" height="35" rx="8" fill="#303d50"/>
+<text x="805.25" y="266" fill="#ffffff" font-size="15" font-weight="500" text-anchor="middle">Ещё</text>
 <rect x="507" y="283" width="396" height="35" rx="8" fill="#303d50"/>
-<text x="705" y="306" fill="#ffffff" font-size="15" font-weight="500" text-anchor="middle">Открыть исходник</text>
-<rect x="507" y="323" width="195.5" height="35" rx="8" fill="#303d50"/>
-<text x="604.75" y="346" fill="#ffffff" font-size="15" font-weight="500" text-anchor="middle">Продолжить</text>
-<rect x="707.5" y="323" width="195.5" height="35" rx="8" fill="#303d50"/>
-<text x="805.25" y="346" fill="#ffffff" font-size="15" font-weight="500" text-anchor="middle">Готово</text>
-<rect x="507" y="363" width="195.5" height="35" rx="8" fill="#303d50"/>
-<text x="604.75" y="386" fill="#ffffff" font-size="15" font-weight="500" text-anchor="middle">Срок</text>
-<rect x="707.5" y="363" width="195.5" height="35" rx="8" fill="#303d50"/>
-<text x="805.25" y="386" fill="#ffffff" font-size="15" font-weight="500" text-anchor="middle">Прогресс</text>
-<rect x="507" y="403" width="396" height="35" rx="8" fill="#303d50"/>
-<text x="705" y="426" fill="#ffffff" font-size="15" font-weight="500" text-anchor="middle">К проекту</text>
-<rect x="507" y="443" width="195.5" height="35" rx="8" fill="#303d50"/>
-<text x="604.75" y="466" fill="#ffffff" font-size="15" font-weight="500" text-anchor="middle">Ещё</text>
-<rect x="707.5" y="443" width="195.5" height="35" rx="8" fill="#303d50"/>
-<text x="805.25" y="466" fill="#ffffff" font-size="15" font-weight="500" text-anchor="middle">Обзор</text>
+<text x="705" y="306" fill="#ffffff" font-size="15" font-weight="500" text-anchor="middle">Другое дело</text>
 </g>
 </svg>
