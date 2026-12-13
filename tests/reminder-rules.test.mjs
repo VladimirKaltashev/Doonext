@@ -72,3 +72,17 @@ test("scheduler sends within its catch-up window but not after a global deadline
   assert.equal(reminderIsDue({ sendAt, deadline: null }, sendAt + 24 * 60 * 60_000 + 1, false), false);
   assert.equal(reminderIsDue(null, sendAt, true), false);
 });
+
+test("Mini App reminder choices respect global mute and override automatic timing",async()=>{
+ const {reminderMode}=await import("../lib/reminder-rules.ts");
+ const mode=(minutes,scope="all")=>reminderMode({...task,remindMinutes:minutes},scope,"2026-11-30");
+ assert.equal(mode(null),"deadline");
+ assert.equal(mode(-1),"off");
+ assert.equal(mode(0),"individual");
+ assert.equal(mode(30,"off"),"off");
+ assert.equal(mode(30,"urgent"),"individual");
+ assert.equal(reminderTime({...task,remindMinutes:-1}),null);
+ const instant=reminderTime({...task,remindMinutes:0});
+ assert.equal(instant.sendAt,instant.deadline);
+ assert.equal(reminderMode({...task,remindAt:"2026-11-28T10:00:00.000Z"},"all","2026-11-30"),"individual");
+});

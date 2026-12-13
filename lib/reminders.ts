@@ -6,7 +6,7 @@ import {
   dateOnlyReminderTime,
   globalReminderTime,
   isDaytimeInMoscow,
-  matchesReminderScope,
+  reminderMode,
   reminderIsDue,
   reminderTime,
 } from "./reminder-rules";
@@ -74,13 +74,10 @@ export async function processReminders(now = new Date(), userId?: string) {
   let failed = 0;
   for (const task of pending) {
     const setting = settingsByUser.get(task.userId);
-    if (!matchesReminderScope(task, setting?.scope, tomorrow)) continue;
-    const useDateOnlyRule = Boolean(
-      task.dueDate &&
-      !task.dueTime &&
-      (setting || (task.remindMinutes && !task.remindAt)),
-    );
-    const useDeadlineRule = Boolean(setting && task.dueDate && task.dueTime);
+    const mode = reminderMode(task, setting?.scope, tomorrow);
+    if (mode === "off") continue;
+    const useDateOnlyRule = mode === "date";
+    const useDeadlineRule = mode === "deadline";
     const time = useDateOnlyRule
       ? dateOnlyReminderTime(task, setting?.dateOnlyMinutes ?? 900)
       : useDeadlineRule
@@ -104,7 +101,8 @@ export async function processReminders(now = new Date(), userId?: string) {
             task.parentId
               ? eq(tasks.parentId, task.parentId)
               : isNull(tasks.parentId),
-            !setting ? isNull(tasks.remindAt) : undefined,
+            isNull(tasks.remindAt),
+            isNull(tasks.remindMinutes),
           )
         : task.remindAt
           ? eq(tasks.remindAt, task.remindAt)

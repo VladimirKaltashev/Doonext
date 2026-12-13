@@ -15,7 +15,7 @@ export function reminderTime(task: Pick<ReminderFields, "dueDate" | "dueTime" | 
     const sendAt = Date.parse(task.remindAt);
     return Number.isFinite(sendAt) ? { deadline: null, sendAt } : null;
   }
-  if (!task.dueDate || !task.remindMinutes) return null;
+  if (!task.dueDate || task.remindMinutes === null || task.remindMinutes < 0) return null;
   const deadline = Date.parse(`${task.dueDate}T${task.dueTime ?? "23:59"}:00+03:00`);
   return Number.isFinite(deadline) ? { deadline, sendAt: deadline - task.remindMinutes * 60_000 } : null;
 }
@@ -54,4 +54,12 @@ export function matchesReminderScope(task: Pick<ReminderFields, "priority" | "pa
 export function reminderIsDue(time: ReminderWindow | null, now: number, hasGlobalDeadlineRule: boolean) {
   if (!time || now < time.sendAt || now - time.sendAt > 24 * 60 * 60_000) return false;
   return !hasGlobalDeadlineRule || time.deadline === null || now < time.deadline;
+}
+
+// The global off switch always wins. Individual choices override automatic timing.
+export function reminderMode(task:ReminderFields,scope:ReminderScope|undefined,tomorrow:string){
+  if(scope==="off"||task.remindMinutes===-1)return "off";
+  if(task.remindAt||task.remindMinutes!==null)return "individual";
+  if(!scope||!matchesReminderScope(task,scope,tomorrow))return "off";
+  return task.dueTime?"deadline":"date";
 }

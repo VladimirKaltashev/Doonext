@@ -1,6 +1,6 @@
 import { and, eq, or } from "drizzle-orm";
 import { getDb } from "../db";
-import { reminderSettings, tasks } from "../db/schema";
+import { tasks } from "../db/schema";
 
 export type TaskInput = {
   title?: unknown;
@@ -22,8 +22,9 @@ function parseDueTime(value: unknown) {
 
 function parseReminder(value: unknown) {
   if (value === undefined || value === null || value === "") return null;
+  // null inherits bot preferences, -1 mutes one task, 0 means at deadline.
   const minutes = Number(value);
-  if (![5, 15, 30, 60, 180, 1440].includes(minutes))
+  if (![-1, 0, 5, 15, 30, 60, 180, 1440].includes(minutes))
     throw new Error("Неверное время напоминания");
   return minutes;
 }
@@ -73,9 +74,9 @@ export async function createTask(userId: string, input: TaskInput) {
   const estimateMinutes = parseEstimate(input.estimateMinutes);
   const remindMinutes = parseReminder(input.remindMinutes);
   const remindAt = parseRemindAt(input.remindAt);
-  if (remindMinutes && !dueDate)
+  if (remindMinutes !== null && remindMinutes >= 0 && !dueDate)
     throw new Error("Для напоминания выберите срок");
-  if (remindMinutes && remindAt) throw new Error("Выберите одно напоминание");
+  if (remindMinutes !== null && remindAt) throw new Error("Выберите одно напоминание");
   const priority = Number(input.priority ?? 2);
   if (![0, 1, 2, 3].includes(priority)) throw new Error("Неверная важность");
   const parentId = input.parentId ? String(input.parentId) : null;
@@ -187,7 +188,7 @@ export async function updateTask(
   if (input.remindMinutes !== undefined) {
     const remindMinutes = parseReminder(input.remindMinutes);
     if (
-      remindMinutes &&
+      remindMinutes !== null && remindMinutes >= 0 &&
       !(changes.dueDate !== undefined ? changes.dueDate : old.dueDate)
     )
       throw new Error("Для напоминания выберите срок");
@@ -206,24 +207,13 @@ export async function updateTask(
     (changes.remindAt !== undefined ? changes.remindAt : old.remindAt) &&
     (changes.remindMinutes !== undefined
       ? changes.remindMinutes
-      : old.remindMinutes)
+      : old.remindMinutes) !== null
   )
     throw new Error("Выберите одно напоминание");
   if (input.priority !== undefined) {
     const priority = Number(input.priority);
     if (![0, 1, 2, 3].includes(priority)) throw new Error("Неверная важность");
     changes.priority = priority;
-  }
-  if (
-    old.remindAt &&
-    ((changes.dueDate !== undefined && changes.dueDate !== old.dueDate) ||
-      (changes.dueTime !== undefined && changes.dueTime !== old.dueTime))
-  ) {
-    const [globalSetting] = await getDb()
-      .select({ userId: reminderSettings.userId })
-      .from(reminderSettings)
-      .where(eq(reminderSettings.userId, userId));
-    if (globalSetting) changes.reminderSentAt = null;
   }
   if (!Object.keys(changes).length) return old;
   const [task] = await getDb()

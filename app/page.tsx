@@ -5,9 +5,9 @@ import { PreferencesPanel, usePreferences } from "../components/preferences";
 import { captureText } from "../lib/bot-task-dates";
 import { TaskGestures } from "../components/task-gestures";
 import {
-  Settings2,
-  Ellipsis,
-  ArrowUp,
+  Bell,
+  CalendarDays,
+  RotateCcw,
   ArrowLeft,
   Check,
   ChevronDown,
@@ -16,6 +16,10 @@ import {
   Plus,
   X,
 } from "lucide-react";
+import {
+  matchesReminderScope,
+  type ReminderScope,
+} from "../lib/reminder-rules";
 import { DateChoice } from "../components/date-choice";
 import { CompletionHeatmap } from "../components/completion-heatmap";
 import { TelegramLogin } from "../components/telegram-login";
@@ -91,6 +95,9 @@ type Task = {
   unitsDone?: number | null;
   pausedUntil?: string | null;
   resumeNote?: string | null;
+  remindMinutes: number | null;
+  remindAt: string | null;
+  reminderSentAt: string | null;
   createdAt: string;
 };
 const dateKey = (d: Date) =>
@@ -100,9 +107,9 @@ const dateKey = (d: Date) =>
     String(d.getDate()).padStart(2, "0"),
   ].join("-");
 const addDays = (n: number) => {
-  const d = new Date();
-  d.setDate(d.getDate() + n);
-  return dateKey(d);
+  const d = new Date(Date.now() + 10800000);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
 };
 
 const deadlineKey = (task: Task) =>
@@ -116,9 +123,9 @@ const isUrgent = (task: Task, tomorrowKey: string) =>
   task.priority === 0 ||
   Boolean(
     task.parentId &&
-    task.priority === 1 &&
-    task.dueDate &&
-    task.dueDate <= tomorrowKey,
+      task.priority === 1 &&
+      task.dueDate &&
+      task.dueDate <= tomorrowKey,
   );
 
 export default function Home() {
@@ -126,8 +133,14 @@ export default function Home() {
   const en = prefs.language === "en";
   const [settings, setSettings] = useState(false);
   const [action, setAction] = useState<Task | null>(null);
-  const [draft, setDraft] = useState("");
-  const [adding, setAdding] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [doneHere, setDoneHere] = useState<string[]>([]);
+  const [rule, setRule] = useState<ReminderScope>();
+  const [alarm, setAlarm] = useState("auto");
+  const [custom, setCustom] = useState("");
+  const [picked, setPicked] = useState(false);
+  const [formError, setFormError] = useState("");
+  const [timing, setTiming] = useState(false);
   const [moving, setMoving] = useState(false);
   const niceDate = (value: string) =>
     new Intl.DateTimeFormat(en ? "en-US" : "ru-RU", {
@@ -176,12 +189,14 @@ export default function Home() {
       }
       const data = (await response.json()) as {
         tasks: Task[];
+        reminderScope?: ReminderScope;
         canImport?: boolean;
         error?: string;
       };
       if (!response.ok) throw new Error(data.error);
       if (version !== refreshVersion.current) return;
       setTasks(data.tasks);
+      setRule(data.reminderScope);
       setCanImport(Boolean(data.canImport));
       setSignin(false);
       setError("");
@@ -242,6 +257,11 @@ export default function Home() {
   }, [refresh, ready]);
   const openNew = (parent = "") => {
     setEditing(null);
+    setAlarm("auto");
+    setCustom("");
+    setPicked(false);
+    setTiming(false);
+    setFormError("");
     setConfirmDelete(false);
     setShowAdvanced(false);
     setTitle("");
@@ -252,7 +272,24 @@ export default function Home() {
     setParentId(parent);
     setDialog(true);
   };
-  const openEdit = (task: Task) => {
+  const openEdit = (task: Task, timeOnly = false) => {
+    setPicked(true);
+    setTiming(timeOnly);
+    setFormError("");
+    setAlarm(
+      task.remindAt
+        ? "custom"
+        : task.remindMinutes == null
+          ? "auto"
+          : String(task.remindMinutes),
+    );
+    setCustom(
+      task.remindAt
+        ? new Date(Date.parse(task.remindAt) + 10800000)
+            .toISOString()
+            .slice(0, 16)
+        : "",
+    );
     setEditing(task);
     setConfirmDelete(false);
     setShowAdvanced(task.priority !== 2);
@@ -264,9 +301,47 @@ export default function Home() {
     setParentId(task.parentId ?? "");
     setDialog(true);
   };
+  const parsed = editing ? null : captureText(title);
+  const date = picked ? dueDate : parsed?.dueDate || dueDate;
+  const time = dueTime || (!picked ? parsed?.dueTime : null) || "";
+  const automatic =
+    !!date &&
+    !!rule &&
+    matchesReminderScope(
+      {
+        priority: manualUrgent ? 0 : importance,
+        parentId: parentId || null,
+        dueDate: date,
+      },
+      rule,
+      addDays(1),
+    );
+  const enabled = alarm === "auto" ? automatic : alarm !== "-1";
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!title.trim()) return;
+    if (!title.trim() || saving) return;
+    const explicit = alarm !== "auto" && alarm !== "-1";
+    if (explicit && alarm !== "custom" && !date)
+      return setFormError(en ? "Pick a date" : "Выбери дату");
+    const at =
+      alarm === "custom"
+        ? Date.parse(custom + ":00+03:00")
+        : Date.parse(date + "T" + (time || "23:59") + ":00+03:00") -
+          Number(alarm) * 60000;
+    const unchanged =
+      editing &&
+      (alarm === "custom"
+        ? editing.remindAt && Date.parse(editing.remindAt) === at
+        : editing.remindMinutes === Number(alarm) &&
+          editing.dueDate === date &&
+          editing.dueTime === (time || null));
+    if (explicit && !unchanged && !(at > new Date().getTime()))
+      return setFormError(
+        en
+          ? "Choose a future reminder time"
+          : "Выбери будущее время напоминания",
+      );
+    setFormError("");
     setSaving(true);
     try {
       const response = await fetch(
@@ -275,9 +350,20 @@ export default function Home() {
           method: editing ? "PATCH" : "POST",
           headers: { "Content-Type": "application/json", ...telegramHeaders() },
           body: JSON.stringify({
-            title,
-            dueDate: dueDate || null,
-            dueTime: dueDate && dueTime ? dueTime : null,
+            title: parsed?.title || title,
+            dueDate: date || null,
+            dueTime: date && time ? time : null,
+            ...(parsed?.estimateMinutes
+              ? { estimateMinutes: parsed.estimateMinutes }
+              : {}),
+            remindMinutes:
+              alarm === "auto" || alarm === "custom" ? null : Number(alarm),
+            remindAt:
+              alarm === "custom"
+                ? editing?.remindAt && unchanged
+                  ? editing.remindAt
+                  : new Date(at).toISOString()
+                : null,
             priority: manualUrgent && importance === 1 ? 0 : importance,
             ...(editing ? {} : { parentId: parentId || null }),
           }),
@@ -285,11 +371,11 @@ export default function Home() {
       );
       const data = (await response.json()) as { error?: string };
       if (!response.ok) throw new Error(data.error);
-      if (!editing && !parentId && title === draft) setDraft("");
+
       setDialog(false);
       await refresh();
     } catch (e) {
-      setError(
+      setFormError(
         !en && e instanceof Error
           ? e.message
           : en
@@ -338,6 +424,8 @@ export default function Home() {
       return;
     }
     if (pending.current.has(task.id)) return;
+    if (field === "completed" && !task.completed)
+      setDoneHere((ids) => [...ids, task.id]);
     pending.current.add(task.id);
     refreshVersion.current++;
     setTasks((current) =>
@@ -440,83 +528,51 @@ export default function Home() {
         ),
     [tasks, effectiveKey],
   );
-  const active = roots.filter((t) => !t.completed);
+  const active = roots.filter((t) => !t.completed || doneHere.includes(t.id));
   const [clock, setClock] = useState(() => new Date());
   useEffect(() => {
     const timer = setInterval(() => setClock(new Date()), 60000);
     return () => clearInterval(timer);
   }, []);
-  const current = dateKey(clock);
-  const recentStart = new Date(clock);
-  recentStart.setDate(recentStart.getDate() - 2);
-  recentStart.setHours(0, 0, 0, 0);
-  const recentlyCompleted = tasks
-    .filter(
-      (task) =>
-        task.completed &&
-        task.completedAt &&
-        new Date(task.completedAt).getTime() >= recentStart.getTime(),
-    )
-    .sort(
-      (a, b) =>
-        (b.completedAt ?? "").localeCompare(a.completedAt ?? "") ||
-        a.title.localeCompare(b.title),
-    );
+  const current = new Date(clock.getTime() + 10800000)
+    .toISOString()
+    .slice(0, 10);
   const tomorrow = addDays(1);
-  const currentTime = `${String(clock.getHours()).padStart(2, "0")}:${String(clock.getMinutes()).padStart(2, "0")}`;
-  const isOverdue = (task: Task) => {
-    const key = effectiveKey(task);
-    if (!key) return false;
-    const date = key.slice(0, 10);
-    const time = key.slice(11);
-    return (
-      date < current ||
-      (date === current && time !== "99:99" && time < currentTime)
-    );
-  };
   const effectiveDate = (task: Task) =>
     effectiveKey(task)?.slice(0, 10) ?? null;
   const paused = active.filter((t) => t.pausedUntil && t.pausedUntil > current);
   const visible = active.filter(
     (t) => !t.pausedUntil || t.pausedUntil <= current,
   );
-  const overdue = visible.filter(isOverdue);
-  const urgent = visible.filter((t) => isUrgent(t, tomorrow) && !isOverdue(t));
   const buckets = [
-    { name: en ? "Urgent" : "Срочно", items: urgent, tone: "urgent" },
     {
       name: en ? "Today" : "Сегодня",
-      items: visible.filter(
-        (t) =>
-          effectiveDate(t) === current &&
-          !isOverdue(t) &&
-          !isUrgent(t, tomorrow),
-      ),
       tone: "today",
+      items: visible.filter((t) => effectiveDate(t) === current),
     },
-    { name: en ? "Overdue" : "Прошёл срок", items: overdue, tone: "late" },
     {
-      name: en ? "Next 7 days" : "Ближайшие дни",
-      items: visible.filter((t) => {
-        const d = effectiveDate(t);
-        return d && d > current && d <= addDays(7) && !isUrgent(t, tomorrow);
-      }),
+      name: en ? "Tomorrow" : "Завтра",
       tone: "soon",
+      items: visible.filter((t) => effectiveDate(t) === tomorrow),
     },
     {
       name: en ? "Later" : "Позже",
-      items: visible.filter((t) => {
-        const d = effectiveDate(t);
-        return d && d > addDays(7) && !isUrgent(t, tomorrow);
-      }),
       tone: "later",
+      items: visible.filter((t) => (effectiveDate(t) || "") > tomorrow),
     },
     {
       name: en ? "No deadline" : "Без срока",
-      items: visible.filter((t) => !effectiveDate(t) && !isUrgent(t, tomorrow)),
       tone: "none",
+      items: visible.filter((t) => !effectiveDate(t)),
     },
-    { name: en ? "Paused" : "На паузе", items: paused, tone: "paused" },
+    {
+      name: en ? "Overdue" : "Срок прошёл",
+      tone: "late",
+      items: visible.filter(
+        (t) => effectiveDate(t) && effectiveDate(t)! < current,
+      ),
+    },
+    { name: en ? "Paused" : "На паузе", tone: "paused", items: paused },
   ];
   const historyDays = useMemo(() => {
     if (view !== "history") return [];
@@ -586,32 +642,22 @@ export default function Home() {
       setMoving(false);
     }
   }
-  async function capture(event: React.FormEvent) {
-    event.preventDefault();
-    if (!draft.trim() || adding) return;
-    setAdding(true);
-    try {
-      const response = await fetch("/api/tasks", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...telegramHeaders() },
-        body: JSON.stringify(captureText(draft)),
-      });
-      if (!response.ok) throw new Error();
-      const { task } = (await response.json()) as { task: Task };
-      setTasks((items) => [
-        ...items.filter((item) => item.id !== task.id),
-        task,
-      ]);
-      setDraft((value) => (value === draft ? "" : value));
-    } catch {
-      setError(en ? "Could not add task" : "Не удалось добавить задачу");
-    } finally {
-      setAdding(false);
-    }
-  }
-  const row = (task: Task, child = false, footer = false) => {
+  const row = (task: Task, child = false) => {
     const allSub = child ? [] : children(task.id);
-    const sub = allSub.filter((t) => !t.completed);
+    const sub = allSub.filter((t) => !t.completed || doneHere.includes(t.id));
+    const showDate =
+      task.dueDate &&
+      (child || (task.dueDate !== current && task.dueDate !== tomorrow));
+    const alarmOn =
+      !task.completed &&
+      !task.reminderSentAt &&
+      rule !== "off" &&
+      (task.remindAt ||
+        (task.remindMinutes !== null && task.remindMinutes >= 0) ||
+        (task.remindMinutes === null &&
+          rule &&
+          task.dueDate &&
+          matchesReminderScope(task, rule, tomorrow)));
     return (
       <div
         className={`task-block ${task.completed ? "is-done" : ""}`}
@@ -659,16 +705,6 @@ export default function Home() {
               {!task.completed && task.inProgress && (
                 <strong>{en ? "In focus" : "В фокусе"}</strong>
               )}
-              {task.dueDate && (
-                <span
-                  className={
-                    isOverdue(task) && !task.completed ? "overdue" : ""
-                  }
-                >
-                  {niceDate(task.dueDate)}
-                  {task.dueTime ? ` · ${en ? "by" : "до"} ${task.dueTime}` : ""}
-                </span>
-              )}
               {!child && earlierChild(task) && effectiveKey(task) && (
                 <span>
                   {en ? "Subtask" : "Подзадача"} ·{" "}
@@ -687,27 +723,32 @@ export default function Home() {
               {!task.completed && isUrgent(task, tomorrow) && (
                 <span className="urgent-label">{en ? "Urgent" : "Срочно"}</span>
               )}
-              {footer && task.parentId && (
-                <span>
-                  {en ? "from" : "из"}{" "}
-                  {tasks.find((parent) => parent.id === task.parentId)?.title ??
-                    (en ? "parent task" : "главной задачи")}
-                </span>
-              )}
               {allSub.length > 0 && (
                 <span>
-                  {allSub.length - sub.length}/{allSub.length}{" "}
+                  {allSub.filter((t) => t.completed).length}/{allSub.length}{" "}
                   {en ? "subtasks" : "подзадач"}
                 </span>
               )}
             </span>
           </button>
           <button
-            className="more"
-            aria-label={en ? "Task actions" : "Действия с задачей"}
-            onClick={() => setAction(task)}
+            className="timeButton"
+            aria-label={
+              (en ? "Deadline and reminder" : "Срок и напоминание") +
+              " · " +
+              task.title
+            }
+            onClick={() => openEdit(task, true)}
           >
-            <Ellipsis size={19} />
+            {alarmOn && <Bell size={15} />}
+            {showDate ? (
+              <span>
+                {niceDate(task.dueDate!)}
+                {task.dueTime && <small>{task.dueTime}</small>}
+              </span>
+            ) : (
+              task.dueTime || <CalendarDays size={17} />
+            )}
           </button>
         </TaskGestures>
         {sub.length > 0 && (
@@ -722,94 +763,75 @@ export default function Home() {
     );
   };
   return (
-    <div className="app-shell">
+    <div className={prefs.compact ? "app-shell compact" : "app-shell"}>
+      <div className="aurora" aria-hidden="true" />
       <main className="content">
         <header className="page-header">
-          <h1>Doonext</h1>
-          <div className="header-actions">
+          {view === "history" ? (
             <button
-              className="secondary-button icon-button"
-              aria-label={en ? "Settings" : "Настройки"}
-              onClick={() => setSettings(true)}
+              className="back"
+              onClick={() => {
+                setView("tasks");
+                setSelectedHistoryDay(null);
+              }}
             >
-              <Settings2 size={19} />
+              <ArrowLeft />
+              {en ? "Completed" : "Выполненные"}
             </button>
-            {!signin && ready && (
-              <>
-                <button
-                  className="secondary-button icon-button history-button"
-                  aria-label={
-                    view === "tasks"
-                      ? en
-                        ? "History"
-                        : "История"
-                      : en
-                        ? "Back to tasks"
-                        : "Назад к задачам"
-                  }
-                  title={
-                    view === "tasks"
-                      ? en
-                        ? "History"
-                        : "История"
-                      : en
-                        ? "Back to tasks"
-                        : "Назад к задачам"
-                  }
-                  onClick={() =>
-                    setView(view === "tasks" ? "history" : "tasks")
-                  }
-                >
-                  {view === "tasks" ? (
-                    <History size={19} />
-                  ) : (
-                    <ArrowLeft size={19} />
-                  )}
-                </button>
-                {typeof window !== "undefined" &&
-                  !window.Telegram?.WebApp?.initData && (
+          ) : (
+            <h1>
+              <button
+                className="headingMenu"
+                aria-expanded={menu}
+                onClick={() => setMenu(!menu)}
+              >
+                {en ? "Tasks" : "Задачи"}
+                <ChevronDown size={20} />
+              </button>
+            </h1>
+          )}
+          {menu && (
+            <>
+              <button
+                className="dismiss"
+                aria-label={en ? "Close" : "Закрыть"}
+                onClick={() => setMenu(false)}
+              />
+              <div
+                className="quick"
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") setMenu(false);
+                }}
+              >
+                <div>
+                  {(["light", "dark", "glass"] as const).map((k) => (
                     <button
-                      className="secondary-button icon-button"
-                      aria-label={en ? "Sign out" : "Выйти"}
-                      title={en ? "Sign out" : "Выйти"}
-                      onClick={async () => {
-                        await fetch("/api/auth/telegram/logout", {
-                          method: "POST",
-                        });
-                        void refresh();
+                      key={k}
+                      autoFocus={k === "light"}
+                      aria-pressed={prefs.theme === k}
+                      onClick={() => {
+                        update({ theme: k, seen: true });
+                        setMenu(false);
                       }}
                     >
-                      <LogOut size={19} />
+                      <i className={k} />
+                      {k[0].toUpperCase() + k.slice(1)}
                     </button>
-                  )}
-              </>
-            )}
-          </div>
-        </header>
-        {ready &&
-          !prefs.seen &&
-          !signin &&
-          !loading &&
-          !settings &&
-          view === "tasks" && (
-            <aside className="hint">
-              <span>
-                {en
-                  ? "Hold a task to change its deadline. Choose your theme and language in "
-                  : "Удерживай задачу, чтобы сменить срок. Тема и язык — в "}
-                <button onClick={() => setSettings(true)}>
-                  {en ? "Settings" : "настройках"}
+                  ))}
+                </div>
+                <button
+                  onClick={() => {
+                    setMenu(false);
+                    setSettings(true);
+                  }}
+                >
+                  {en ? "Settings" : "Настройки"}
+                  <ChevronDown size={16} />
                 </button>
-                .
-              </span>
-              <button
-                aria-label={en ? "Dismiss" : "Скрыть"}
-                onClick={() => update({ seen: true })}
-              >
-                <X size={16} />
-              </button>
-            </aside>
+              </div>
+            </>
           )}
+        </header>
         {error && (
           <div className="error">
             {error}
@@ -850,6 +872,19 @@ export default function Home() {
                   {group.items.map((task) => (
                     <div className="history-row" key={task.id}>
                       <span>{task.title}</span>
+                      <button
+                        className="restore"
+                        aria-label={en ? "Restore" : "Вернуть"}
+                        disabled={
+                          !!task.parentId &&
+                          tasks.some(
+                            (p) => p.id === task.parentId && p.completed,
+                          )
+                        }
+                        onClick={() => void toggle(task, "completed")}
+                      >
+                        <RotateCcw size={17} />
+                      </button>
                       {task.parentId && (
                         <span className="history-parent">
                           {
@@ -880,7 +915,7 @@ export default function Home() {
             {buckets
               .filter((b) => b.items.length)
               .map((bucket) => (
-                <section className="bucket" key={bucket.name}>
+                <section className={"bucket " + bucket.tone} key={bucket.name}>
                   {bucket.tone === "late" ? (
                     <h2>
                       <button
@@ -894,7 +929,22 @@ export default function Home() {
                       </button>
                     </h2>
                   ) : (
-                    <h2 className={bucket.tone}>{bucket.name}</h2>
+                    <h2 className={bucket.tone}>
+                      {bucket.tone === "today" && (
+                        <i
+                          style={{
+                            background:
+                              "conic-gradient(var(--accent) " +
+                              (100 *
+                                bucket.items.filter((t) => t.completed)
+                                  .length) /
+                                bucket.items.length +
+                              "%,var(--line) 0)",
+                          }}
+                        />
+                      )}
+                      {bucket.name}
+                    </h2>
                   )}
                   {(bucket.tone !== "late" || showOverdue) && (
                     <div className="bucket-body">
@@ -903,22 +953,10 @@ export default function Home() {
                   )}
                 </section>
               ))}
-            {!active.length && !recentlyCompleted.length && (
-              <div className="empty">{en ? "No tasks" : "Нет задач"}</div>
-            )}
-            {recentlyCompleted.length > 0 && (
-              <section className="bucket completed-bucket">
-                <h2>
-                  {en
-                    ? "Completed · last 3 days"
-                    : "Выполнено · последние 3 дня"}
-                </h2>
-                <div className="bucket-body">
-                  {recentlyCompleted.map((t) =>
-                    row(t, Boolean(t.parentId), true),
-                  )}
-                </div>
-              </section>
+            {!active.length && (
+              <div className="empty">
+                {en ? "Tap + to add a task" : "Добавь дело кнопкой «+»"}
+              </div>
             )}
             {canImport && (
               <button
@@ -931,32 +969,20 @@ export default function Home() {
           </div>
         )}
         {!signin && !loading && view === "tasks" && (
-          <form className="capture" onSubmit={capture}>
-            <button
-              type="button"
-              aria-label={en ? "Add with details" : "Добавить с параметрами"}
-              onClick={() => {
-                openNew();
-                setTitle(draft);
-              }}
-            >
-              <Plus size={19} />
+          <div className="dock">
+            <button className="history" onClick={() => setView("history")}>
+              <History size={18} />
+              {en ? "Completed" : "Выполненные"}
+              <small>{tasks.filter((t) => t.completed).length || ""}</small>
             </button>
-            <input
-              aria-label={en ? "Quick task" : "Быстрая задача"}
-              placeholder={en ? "What needs doing?" : "Что нужно сделать?"}
-              maxLength={240}
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-            />
             <button
-              disabled={adding || !draft.trim()}
-              aria-label={en ? "Add" : "Добавить"}
-              onMouseDown={(e) => e.preventDefault()}
+              className="plus"
+              aria-label={en ? "Add task" : "Добавить задачу"}
+              onClick={() => openNew()}
             >
-              <ArrowUp size={20} />
+              <Plus size={29} />
             </button>
-          </form>
+          </div>
         )}
       </main>
       {settings && (
@@ -986,6 +1012,19 @@ export default function Home() {
               </button>
             </div>
             <PreferencesPanel prefs={prefs} update={update} />
+            {!signin && !window.Telegram?.WebApp?.initData && (
+              <button
+                className="switchRow"
+                onClick={async () => {
+                  await fetch("/api/auth/telegram/logout", { method: "POST" });
+                  setSettings(false);
+                  void refresh();
+                }}
+              >
+                <LogOut size={16} />
+                {en ? "Sign out" : "Выйти"}
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -1091,13 +1130,17 @@ export default function Home() {
             if (e.target === e.currentTarget) setDialog(false);
           }}
         >
-          <form className="modal" onSubmit={save}>
+          <form className="modal editor" onSubmit={save} role="dialog">
             <div className="modal-head">
               <h2>
                 {editing
-                  ? en
-                    ? "Edit task"
-                    : "Изменить задачу"
+                  ? timing
+                    ? en
+                      ? "Deadline and reminder"
+                      : "Срок и напоминание"
+                    : en
+                      ? "Edit task"
+                      : "Изменить задачу"
                   : parentId
                     ? en
                       ? "New subtask"
@@ -1115,37 +1158,168 @@ export default function Home() {
                 <X size={28} strokeWidth={2.4} />
               </button>
             </div>
-            <label>
-              {en ? "Title" : "Название"}
+            {timing ? (
+              <p>{title}</p>
+            ) : (
               <input
-                autoFocus
+                className="entry"
+                aria-label={en ? "Title" : "Название"}
+                placeholder={en ? "What needs doing?" : "Что нужно сделать?"}
+                autoFocus={!editing}
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 maxLength={240}
                 required
               />
-            </label>
-            <div className="date-field">
-              <div className="field-label">{en ? "Deadline" : "Срок"}</div>
-              <DateChoice
-                en={en}
-                key={editing?.id ?? "new"}
-                value={dueDate}
-                onChange={(value) => {
-                  setDueDate(value);
-                  if (!value) setDueTime("");
+            )}
+            <div className="dates">
+              <button
+                type="button"
+                aria-pressed={date === current}
+                onClick={() => {
+                  setPicked(true);
+                  setDueTime(time);
+                  setDueDate(current);
                 }}
-              />
-            </div>
-            {dueDate && (
+              >
+                {en ? "Today" : "Сегодня"}
+              </button>
+              <button
+                type="button"
+                aria-pressed={date === tomorrow}
+                onClick={() => {
+                  setPicked(true);
+                  setDueTime(time);
+                  setDueDate(tomorrow);
+                }}
+              >
+                {en ? "Tomorrow" : "Завтра"}
+              </button>
               <label>
-                {en ? "Due time" : "До какого времени"}
+                <CalendarDays size={15} />
+                {date && date !== current && date !== tomorrow
+                  ? niceDate(date)
+                  : en
+                    ? "Date"
+                    : "Срок"}
                 <input
-                  type="time"
-                  value={dueTime}
-                  onChange={(e) => setDueTime(e.target.value)}
+                  type="date"
+                  aria-label={en ? "Date" : "Дата"}
+                  value={date}
+                  onChange={(e) => {
+                    setPicked(true);
+                    setDueDate(e.target.value);
+                    setDueTime(e.target.value ? time : "");
+                  }}
                 />
               </label>
+            </div>
+            {date && (
+              <div className="timeLine">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPicked(true);
+                    setDueDate("");
+                    if (alarm !== "custom") setAlarm("auto");
+                    setDueTime("");
+                  }}
+                >
+                  {en ? "No deadline" : "Без срока"}
+                </button>
+                <input
+                  type="time"
+                  aria-label={en ? "Time" : "Время"}
+                  value={time}
+                  onChange={(e) => {
+                    setPicked(true);
+                    setDueDate(date);
+                    setDueTime(e.target.value);
+                  }}
+                />
+              </div>
+            )}
+            <button
+              className="switchRow"
+              type="button"
+              role="switch"
+              aria-checked={enabled}
+              onClick={() => setAlarm(enabled ? "-1" : date ? "15" : "custom")}
+            >
+              <Bell size={18} />
+              {en ? "Remind me" : "Напомнить"}
+              <i />
+            </button>
+            {enabled && date && (
+              <div className="intervals">
+                {[
+                  [0, "В срок", "On time"],
+                  [5, "За 5 мин", "5 min"],
+                  [15, "За 15 мин", "15 min"],
+                  [30, "За 30 мин", "30 min"],
+                  [60, "За час", "1 hour"],
+                  [1440, "За сутки", "1 day"],
+                  ["custom", "Своя дата и время", "Custom date and time"],
+                ].map(([v, ru, eng]) => (
+                  <button
+                    key={v}
+                    type="button"
+                    aria-pressed={alarm === String(v)}
+                    onClick={() => setAlarm(String(v))}
+                  >
+                    {en ? eng : ru}
+                  </button>
+                ))}
+              </div>
+            )}
+            {alarm === "custom" && (
+              <input
+                type="datetime-local"
+                aria-label={en ? "Reminder time" : "Когда напомнить"}
+                value={custom}
+                onChange={(e) => setCustom(e.target.value)}
+                required
+              />
+            )}
+            {enabled && (
+              <p className="alarmHint">
+                {rule === "off"
+                  ? en
+                    ? "Telegram reminders disabled. Enable via /settings."
+                    : "В Telegram уведомления отключены. Включи через /settings."
+                  : alarm === "auto"
+                    ? en
+                      ? "Telegram · bot settings"
+                      : "Telegram · по настройкам бота"
+                    : alarm !== "custom" && !date
+                      ? en
+                        ? "Pick a date"
+                        : "Выбери дату"
+                      : en
+                        ? "Telegram · Moscow time" +
+                          (!time && alarm !== "custom" ? " · by 23:59" : "")
+                        : "Telegram · МСК" +
+                          (!time && alarm !== "custom"
+                            ? " · срок в 23:59"
+                            : "")}
+              </p>
+            )}
+            {formError && (
+              <p className="error" role="alert">
+                {formError}
+              </p>
+            )}
+            {editing && !editing.parentId && !editing.completed && (
+              <button
+                className="stepLink"
+                type="button"
+                onClick={() => {
+                  setDialog(false);
+                  setAction(editing);
+                }}
+              >
+                {en ? "Steps and actions" : "Этапы и действия"} ›
+              </button>
             )}
             <button
               type="button"

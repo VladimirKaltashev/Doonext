@@ -3,8 +3,13 @@
 import { useEffect, useState } from "react";
 
 export type Language = "ru" | "en";
-type Theme = "light" | "dark" | "auto";
-type Preferences = { language: Language; theme: Theme; seen: boolean };
+type Theme = "light" | "dark" | "glass" | "auto";
+type Preferences = {
+  language: Language;
+  theme: Theme;
+  compact?: boolean;
+  seen: boolean;
+};
 
 function store(value: Preferences) {
   try {
@@ -38,9 +43,18 @@ export function usePreferences() {
           ? "ru"
           : "en";
     const theme =
-      saved.theme === "light" || saved.theme === "dark" ? saved.theme : "auto";
+      saved.theme === "light" ||
+      saved.theme === "dark" ||
+      saved.theme === "glass"
+        ? saved.theme
+        : "auto";
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setPrefs({ language, theme, seen: saved.seen === true });
+    setPrefs({
+      language,
+      theme,
+      compact: saved.compact === true,
+      seen: saved.seen === true,
+    });
     setReady(true);
   }, []);
   useEffect(() => {
@@ -50,7 +64,8 @@ export function usePreferences() {
     const media = matchMedia("(prefers-color-scheme: dark)");
     function apply() {
       const auto =
-        (tg?.initData || (tg?.platform && tg.platform !== "unknown")) && tg.colorScheme
+        (tg?.initData || (tg?.platform && tg.platform !== "unknown")) &&
+        tg.colorScheme
           ? tg.colorScheme
           : media.matches
             ? "dark"
@@ -103,9 +118,19 @@ export function PreferencesPanel({
               : "Как в Telegram или на устройстве"}
           </option>
           <option value="light">{en ? "Light" : "Светлая"}</option>
+          <option value="glass">Glass</option>
           <option value="dark">{en ? "Dark" : "Тёмная"}</option>
         </select>
       </label>
+      <button
+        className="switchRow"
+        role="switch"
+        aria-checked={!!prefs.compact}
+        onClick={() => update({ compact: !prefs.compact })}
+      >
+        {en ? "Compact list" : "Компактный список"}
+        <i />
+      </button>
     </>
   );
 }
