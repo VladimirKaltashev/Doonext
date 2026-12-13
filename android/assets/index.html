@@ -211,10 +211,6 @@
         color: var(--soft);
         flex: none;
       }
-      .settings {
-        margin-right: -6px;
-        color: var(--text);
-      }
       section + section {
         margin-top: 30px;
       }
@@ -295,8 +291,7 @@
       .dark .plus {
         background: #3884fa;
       }
-      .glass .plus,
-      .glass .settings {
+      .glass .plus {
         background: linear-gradient(145deg, #ffffffb0, #ffffff33);
         color: var(--accent);
         border: 1px solid #fffd;
@@ -306,10 +301,6 @@
           0 5px 13px #2352ae23;
         backdrop-filter: blur(12px);
         -webkit-backdrop-filter: blur(12px);
-      }
-      .glass .settings {
-        color: var(--text);
-        margin-right: 0;
       }
       .done .title,
       .step.on span {
@@ -603,7 +594,7 @@
 .glass header{margin:0 4px 24px}
 .glass h1{font-size:34px;letter-spacing:-1.5px}
 .glass .scroll{padding-inline:calc(var(--pad) - 6px)}
-.glass section,.glass .sheet,.glass .plus,.glass .settings{
+.glass section,.glass .sheet,.glass .plus{
  position:relative;isolation:isolate;
  background:linear-gradient(135deg,#ffffff8a,#ffffff42 56%,#ffffff65);
  border:1px solid #ffffffb0;
@@ -644,7 +635,6 @@
 /* White paper with a raised today sheet */
 .light{--accent:#5148e5;--text:#1b1c27;--soft:#697082;--line:#eaeaf2;--ring:#c4c7d6;--pill:#f3f3fa}
 .light .phone{background:#fff}
-.light .settings{border-radius:15px;background:white;box-shadow:0 0 0 1px #1727430b,0 3px 9px #1c21460e,0 1px 2px #1c21460a;margin-right:0}
 .light header{margin-bottom:25px}
 .light .today{padding:18px 14px 6px;margin-inline:-9px;border-radius:23px;
  background:linear-gradient(155deg,#f7f7ff,#fff 50%);border:1px solid #eeedf9;
@@ -677,6 +667,19 @@
 .empty{font-size:16px;text-align:center;margin-top:22vh}
 .sheet>*{flex-shrink:0}
 @media(max-height:450px){.sheet{padding-top:12px;gap:9px}.sheet input{min-height:42px}}
+.headingMenu{min-height:44px;border-radius:10px;gap:6px;vertical-align:top}
+.headingMenu svg{color:var(--soft);stroke-width:2.3;transition:transform .16s}
+.headingMenu[aria-expanded=true] svg{transform:rotate(180deg)}
+.shade.quick{background:transparent;align-items:flex-start;padding:var(--menu-y) var(--pad) 10px}
+.quick .sheet{width:304px;max-width:100%;border:1px solid var(--line);border-radius:21px;padding:10px;gap:7px;box-shadow:0 4px 12px #1717300a,0 16px 48px #17173024;transform-origin:top left}
+.quick h3{display:none}
+.quick .options{gap:4px}
+.quick .theme{font-size:14px;padding:0 5px;min-height:42px;gap:5px}
+.quick .swatch{width:13px;height:13px}
+.quick .morePrefs{justify-content:space-between;min-height:44px;padding:0 10px;font-size:16px}
+.morePrefs svg{transform:rotate(-90deg);color:var(--soft)}
+.dark .quick .theme.on{color:var(--text);box-shadow:inset 0 0 0 1px var(--accent)}
+@media(prefers-reduced-motion:no-preference){.quick .sheet{animation:reveal .15s ease-out}@keyframes reveal{from{opacity:0;transform:scale(.96) translateY(-4px)}}}
 </style>
   </head>
   <body>
@@ -692,8 +695,7 @@
         check: "M5 12l5 5L20 6",
         plus: "M4 12h16M12 4v16",
         close: "M6 6l12 12M18 6L6 18",
-        sliders:
-          "M3 7h3m5 0h10M3 17h10m5 0h3M11 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M18 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0",
+        down: "M6 9l6 6 6-6",
         reset: "M3 10a9 9 0 1 1 1 7M3 4v6h6",
         calendar:
           "M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2M3 10h18M7 3v4m10-4v4",
@@ -838,8 +840,8 @@
             cap(m) +
             '</div><div class="phone">' +
             (m === "glass" ? art : "") +
-            '<div class="scroll"><header><h1>Задачи</h1>' +
-            b("settings", icon("sliders", 22), "icon settings", "Настройки") +
+            '<div class="scroll"><header><h1>' +
+            b("menu", "Задачи" + icon("down",21), "headingMenu", "Задачи, меню", 'aria-haspopup="dialog" aria-expanded="false"') + "</h1>" +
             '</header><div class="list"></div></div>' +
             b("add", icon("plus", 30), "plus", "Добавить задачу") +
             '<div class="toast" role="status"></div>' +
@@ -905,8 +907,11 @@
       }
       const each = (q, fn) => document.querySelectorAll(q).forEach(fn);
       function closeSheet() {
+        const trigger=$('.headingMenu[aria-expanded=true]');
+        if(trigger)trigger.setAttribute("aria-expanded","false");
         each(".layer", (x) => x.replaceChildren());
         each(".scroll,.plus,.history", (x) => (x.inert = false));
+        if(trigger && trigger.closest(".active"))trigger.focus({preventScroll:true});
       }
       function clear() {
         each(".toast", (x) => x.replaceChildren());
@@ -941,18 +946,11 @@
         root.querySelector(".plus").inert = true;
         root.querySelector(".history").inert = true;
       }
-      function prefs(m) {
-        const toggle = (k, s) =>
-          b(
-            k,
-            s + "<i></i>",
-            "pref " + (state[k] ? "on" : ""),
-            "",
-            'aria-pressed="' + state[k] + '"',
-          );
-        sheet(
-          m,
-          "Настройки",
+      function quickMenu(m){
+        const root=$("#"+m);
+        const trigger=root.querySelector(".headingMenu");
+        const top=trigger.getBoundingClientRect().bottom-root.querySelector(".phone").getBoundingClientRect().top+8;
+        sheet(m,"Задачи",
           '<div class="options">' +
             modes
               .map((x) =>
@@ -965,7 +963,26 @@
                 ),
               )
               .join("") +
-            "</div>" +
+            "</div>"  +
+          b("settings","Настройки"+icon("down",18),"morePrefs"),"menu");
+        const shade=root.querySelector(".shade");
+        shade.classList.add("quick");
+        shade.style.setProperty("--menu-y",top+"px");
+        trigger.setAttribute("aria-expanded","true");
+        shade.querySelector(".theme.on").focus({preventScroll:true});
+      }
+      function prefs(m) {
+        const toggle = (k, s) =>
+          b(
+            k,
+            s + "<i></i>",
+            "pref " + (state[k] ? "on" : ""),
+            "",
+            'aria-pressed="' + state[k] + '"',
+          );
+        sheet(
+          m,
+          "Настройки",
             toggle("compact", "Компактный список") +
 
             toggle("alerts", "За 15 минут до срока") +
@@ -1122,7 +1139,7 @@
         e.preventDefault();
         const f = e.target,
           m = f.closest("article").id;
-        if (["prefs","archive"].includes(f.dataset.kind)) return;
+        if (["prefs","menu","archive"].includes(f.dataset.kind)) return;
         readTime(f);
         if (f.dataset.kind === "edit") {
           let text = f.elements.task.value.trim();
@@ -1174,6 +1191,7 @@
           }
           return;
         }
+        if (a === "menu")return quickMenu(m);
         if (a === "settings"){if(window.Device&&!Device.enabled())state.alerts=false;return prefs(m);}
         if (a === "close") return closeSheet();
         if (a === "compact") {
