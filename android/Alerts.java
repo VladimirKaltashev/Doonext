@@ -27,6 +27,6 @@ public class Alerts extends BroadcastReceiver {
     if(!nm.areNotificationsEnabled())return;
     nm.createNotificationChannel(new NotificationChannel("tasks","Задачи",NotificationManager.IMPORTANCE_DEFAULT));
     PendingIntent open=PendingIntent.getActivity(c,0,new Intent(c,Main.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP),PendingIntent.FLAG_IMMUTABLE);
-    nm.notify(in.getDataString(),1,new Notification.Builder(c,"tasks").setSmallIcon(R.drawable.tick).setContentTitle(in.getStringExtra("title")).setContentText("К "+in.getStringExtra("time")).setVisibility(Notification.VISIBILITY_PRIVATE).setContentIntent(open).setAutoCancel(true).build());
+    nm.notify(in.getDataString(),1,new Notification.Builder(c,"tasks").setSmallIcon(R.drawable.tick).setContentTitle(in.getStringExtra("title")).setContentText(in.getStringExtra("time").isEmpty()?"Напоминание":"К "+in.getStringExtra("time")).setVisibility(Notification.VISIBILITY_PRIVATE).setContentIntent(open).setAutoCancel(true).build());
   }
 }

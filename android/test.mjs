@@ -21,4 +21,18 @@ click('date');click('move2');assert.equal(alarms.length,1);
 click('done');assert(d('.done'));assert.equal(alarms.length,0);
 saved={...w.localStorage};w.close();open();assert(!d('.row'));assert.equal(w.document.querySelector('.active').id,'glass');
 click('archive');click('restore');assert(d('.row'));click('details');assert(d('.step.on'));click('delete');assert(!d('.row'));click('undo');assert(d('.row'));w.close();
+saved={};open();
+function chooseAlarm(value){
+ const select=d('[name=reminder]');
+ select.value=value;select.dispatchEvent(new w.Event('change',{bubbles:true}));
+}
+click('add');d('.new').value='завтра в 17 встреча';chooseAlarm('60');d('.save').click();
+assert.equal(alarms.length,1);assert.equal(new Date(alarms[0].at).getHours(),16);
+const before=alarms[0].at;click('date');click('move2');assert(alarms[0].at>before);
+click('details');chooseAlarm('off');d('.save').click();assert.equal(alarms.length,0);
+click('date');chooseAlarm('0');d('.save').click();assert.equal(new Date(alarms[0].at).getHours(),17);
+click('done');assert.equal(alarms.length,0);
+click('add');d('.new').value='Документы';chooseAlarm('15');d('.save').click();assert(d('.alarmNote.error'));
+chooseAlarm('custom');const custom=d('[name=custom]');custom.value='2040-12-15T11:05';custom.dispatchEvent(new w.Event('change',{bubbles:true}));d('.save').click();
+assert.equal(alarms[0].at,Date.parse('2040-12-15T11:05'));w.close();
 console.log('OK');

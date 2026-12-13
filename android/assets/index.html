@@ -680,6 +680,21 @@
 .morePrefs svg{transform:rotate(-90deg);color:var(--soft)}
 .dark .quick .theme.on{color:var(--text);box-shadow:inset 0 0 0 1px var(--accent)}
 @media(prefers-reduced-motion:no-preference){.quick .sheet{animation:reveal .15s ease-out}@keyframes reveal{from{opacity:0;transform:scale(.96) translateY(-4px)}}}
+ .remind{display:flex;align-items:center;gap:8px;position:relative;min-height:46px;font-size:16px;cursor:pointer}
+.remind>svg,.time>svg{color:var(--accent)}
+.remind output{margin-left:auto;font-size:15px;color:var(--soft)}
+.remind.enabled output{color:var(--accent)}
+.remind select{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.remind:focus-within{outline:2px solid var(--accent);border-radius:10px}
+.remind+input{width:100%}
+.sheet [hidden]{display:none}
+.sheet .alarmNote{font-size:13px;color:var(--soft);line-height:1.35;margin-top:-9px}
+.sheet .alarmNote.error{color:#bc363c}
+.dark .sheet .alarmNote.error{color:#ff988d}
+.time{gap:4px}
+.dark .time{position:relative}
+.dark .time svg{position:absolute;top:0;left:12px;width:13px;height:13px}
+.toast{overflow-wrap:anywhere}
 </style>
   </head>
   <body>
@@ -695,6 +710,7 @@
         check: "M5 12l5 5L20 6",
         plus: "M4 12h16M12 4v16",
         close: "M6 6l12 12M18 6L6 18",
+        bell: "M18 9a6 6 0 0 0-12 0c0 5-2 6-2 8h16c0-2-2-3-2-8M10 20q2 2 4 0",
         down: "M6 9l6 6 6-6",
         reset: "M3 10a9 9 0 1 1 1 7M3 4v6h6",
         calendar:
@@ -791,19 +807,62 @@
         }
       }
       setInterval(rollover,60000);
-      function permissionChanged(){
-        state.alerts=Device.enabled();persist();
-        if(document.querySelector('[data-kind="prefs"]'))prefs(mode);
+      const offsets=[["off","Нет"],["0","В момент события"],["5","За 5 минут"],["15","За 15 минут"],["30","За 30 минут"],["60","За час"],["1440","За сутки"],["custom","Своя дата и время"]];
+      const option=t=>t.reminder ?? (state.alerts&&t.time?"15":"off");
+      function triggerAt(t){
+        const v=option(t);
+        if(v==="custom")return Date.parse(t.custom||"");
+        if(v==="off"||!t.time)return NaN;
+        return Date.parse(iso(t.day)+"T"+t.time+":00")-Number(v)*60000;
       }
-      function notifications(){
-        if(!window.Device)return;
-        const items=[];
-        if(state.alerts)for(const t of state.tasks){
-          if(!t.time||t.done)continue;
-          const at=Date.parse(iso(t.day)+'T'+t.time+':00')-900000;
-          if(at>Date.now())items.push({id:t.id,title:t.title,time:t.time,at});
+      function alarmField(t){
+        const v=t.reminder??(state.alerts?"15":"off");
+        return '<label class="remind"><span hidden>Напоминание</span>'+icon("bell",20)+'Напомнить<output></output><select aria-label="Напомнить" name="reminder">'+
+          offsets.map(([val,label])=>'<option value="'+val+'" '+(val===v?'selected':'')+'>'+label+'</option>').join('')+
+          '</select></label><input hidden aria-label="Когда напомнить" type="datetime-local" name="custom" value="'+esc(t.custom||"")+'"><p class="alarmNote" role="status" hidden></p>';
+      }
+      function refreshAlarm(){
+        const f=$(".sheet"),v=f.elements.reminder.value;
+        f.querySelector("output").textContent=offsets.find(x=>x[0]===v)[1];
+        f.querySelector(".remind").classList.toggle("enabled",v!=="off");
+        f.elements.custom.hidden=v!=="custom";
+        const note=f.querySelector(".alarmNote");
+        note.hidden=v==="off";
+        note.classList.remove("error");
+        note.textContent=window.Device?"Уведомление на телефоне":"В превью напоминание появится в открытой вкладке.";
+      }
+      let pendingPermission=false;
+      function permissionChanged(){
+        if(pendingPermission){
+          pendingPermission=false;
+          state.alerts=Device.enabled();persist();prefs(mode);
+        }else if(Device.enabled() && $(".sheet")?.elements.reminder){
+          refreshAlarm();
+          $(".sheet").requestSubmit();
         }
-        Device.alarms(JSON.stringify(items.sort((a,b)=>a.at-b.at).slice(0,100)));
+      }
+      let nextTimer;
+      function notifications(){
+        const items=[];
+        for(const t of state.tasks){
+          if(t.done)continue;
+          const at=triggerAt(t);
+          if(at>Date.now())items.push({id:t.id,title:t.title,time:t.time||"",at});
+        }
+        items.sort((a,b)=>a.at-b.at);
+        if(window.Device)return Device.alarms(JSON.stringify(items.slice(0,100)));
+        clearTimeout(nextTimer);
+        if(!items.length)return;
+        const due=items[0].at;
+        nextTimer=setTimeout(()=>{
+          if(Date.now()>=due){
+            clear();
+            $("#"+mode+" .toast").textContent=items.filter(x=>x.at<=Date.now()).map(x=>x.title).join(" · ");
+            timer=setTimeout(clear,12000);
+            render();
+          }
+          notifications();
+        },Math.min(2147483647,due-Date.now()+20));
       }
       function persist() {
         notifications();
@@ -864,7 +923,7 @@
             (t.done ? "Вернуть " : "Выполнить ") + t.title,
           ) +
           b("details", esc(t.title), "title") +
-          b("date", esc(when), "time", "Перенести " + t.title) +
+          b("date", (!t.done&&triggerAt(t)>Date.now()?icon("bell",16):"")+(when?esc(when):icon("calendar",17)), "time", "Перенести " + t.title) +
           "</div>"
         );
       }
@@ -907,6 +966,7 @@
       }
       const each = (q, fn) => document.querySelectorAll(q).forEach(fn);
       function closeSheet() {
+        pendingPermission=false;
         const trigger=$('.headingMenu[aria-expanded=true]');
         if(trigger)trigger.setAttribute("aria-expanded","false");
         each(".layer", (x) => x.replaceChildren());
@@ -985,8 +1045,8 @@
           "Настройки",
             toggle("compact", "Компактный список") +
 
-            toggle("alerts", "За 15 минут до срока") +
-            '<p class="footnote">Напоминания для задач со временем. Android может доставить их позже.</p>'+
+            toggle("alerts", "За 15 минут по умолчанию") +
+            '<p class="footnote">Для задач со временем. У каждой задачи можно выбрать свой вариант.</p>'+
             b("telegram","Открыть бот в Telegram ↗","link")+
             '<p class="footnote">Задачи хранятся на телефоне отдельно от бота.</p>' ,
           "prefs",
@@ -1016,15 +1076,16 @@
         draft = { ...t };
         sheet(
           m,
-          "Перенести",
+          "Срок и напоминание",
           "<p>" +
             esc(t.title) +
             "</p>" +
             actions(t.day, "move") +
-            dates(t) +
+            dates(t) + alarmField(t) +
             '<button class="save">Сохранить</button>',
           "date",
         );
+        refreshAlarm();
       }
       function readTime(f) {
         if (!f.elements.day) return;
@@ -1053,7 +1114,7 @@
             ) +
             '</div><div id="fields">' +
             (t ? dates(t) : "") +
-            '</div><div id="steps"></div>' +
+            "</div>" + alarmField(draft) + '<div id="steps"></div>' +
             (t
               ? '<div class="pair"><input name="sub" placeholder="Новый этап" maxlength="90" aria-label="Новый этап">' +
                 b("stepAdd", icon("plus"), "icon", "Добавить этап") +
@@ -1065,6 +1126,7 @@
             (t ? b("delete", "Удалить", "link danger") : ""),
           "edit",
         );
+        refreshAlarm();
         drawSteps();
         if (!t) $(".new").focus();
       }
@@ -1114,6 +1176,22 @@
         return s.trim().replace(/\s+/g, " ");
       }
       function saveTask(m) {
+        const f=$(".sheet");
+        const v=f.elements.reminder.value;
+        if(!draft.done && v!=="off" && (draft.reminder!==undefined||draft.time)){
+          const note=f.querySelector(".alarmNote");
+          function warn(message){note.hidden=false;note.classList.add("error");note.textContent=message;}
+          if(v!=="custom"&&!draft.time){
+            if(!f.elements.time)$("#fields").innerHTML=dates(draft);
+            f.elements.time.focus();
+            return warn("Укажи время события или выбери «Своя дата и время».");
+          }
+          if(!(triggerAt(draft)>Date.now()))return warn("Выбери будущее время напоминания.");
+          if(window.Device&&!Device.enabled()){
+            warn("Разреши уведомления на телефоне или выбери «Нет».");
+            Device.permission();return;
+          }
+        }
         const isNew = !draft.id;
         delete draft.explicit;
         commit(
@@ -1203,7 +1281,7 @@
         }
         if(a==="telegram"){window.Device?.telegram();return}
         if(a==="alerts"){
-          if(!state.alerts && window.Device && !Device.enabled()){Device.permission();return}
+          if(!state.alerts && window.Device && !Device.enabled()){pendingPermission=true;Device.permission();return}
           state.alerts=!state.alerts;persist();prefs(m);return;
         }
         if (a === "undo" && undo) {
@@ -1251,6 +1329,16 @@
         }
       });
       document.addEventListener("change", (e) => {
+        if(e.target.name==="reminder"||e.target.name==="custom"){
+          const f=e.target.form;
+          draft.reminder=f.elements.reminder.value;
+          draft.custom=f.elements.custom.value;
+          const v=draft.reminder;
+          if(v!=="off"&&v!=="custom"&&!f.elements.time&& !/(?:в +[0-9]|[0-9]:[0-9])/i.test(f.elements.task?.value||"")){
+            $("#fields").innerHTML=dates(draft);
+          }
+          refreshAlarm();return;
+        }
         if (e.target.name === "day" && e.target.value) {
           readTime(e.target.form);
           draft.explicit = true;
