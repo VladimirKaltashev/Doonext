@@ -680,15 +680,22 @@
 .morePrefs svg{transform:rotate(-90deg);color:var(--soft)}
 .dark .quick .theme.on{color:var(--text);box-shadow:inset 0 0 0 1px var(--accent)}
 @media(prefers-reduced-motion:no-preference){.quick .sheet{animation:reveal .15s ease-out}@keyframes reveal{from{opacity:0;transform:scale(.96) translateY(-4px)}}}
- .remind{display:flex;align-items:center;gap:8px;position:relative;min-height:46px;font-size:16px;cursor:pointer}
-.remind>svg,.time>svg{color:var(--accent)}
-.remind output{margin-left:auto;font-size:15px;color:var(--soft)}
-.remind.enabled output{color:var(--accent)}
-.remind select{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
-.remind:focus-within{outline:2px solid var(--accent);border-radius:10px}
-.remind+input{width:100%}
+.alarmBox{min-width:0}
+.remind{width:100%;min-height:48px;justify-content:flex-start}
+.remind i{margin-left:auto;flex:none;align-items:center}
+.remind.on i,.pref.on i{background:var(--accent)}
+.dark .pref.on i:before{background:var(--bg)}
+.remind.on svg,.time>svg{color:var(--accent)}
+.alarmChoices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:4px 0}
+.alarmChoices button{background:var(--pill);min-height:44px;border-radius:13px;font-size:14px;padding:6px 2px;line-height:1.2}
+.alarmChoices button[aria-pressed=true]{background:var(--accent);color:white;font-weight:600}
+.dark .alarmChoices button[aria-pressed=true]{color:var(--bg)}
+.alarmChoices .customChoice{grid-column:1/-1}
+.sheet .alarmBox input{max-width:100%;min-width:0;width:100%;font-size:16px;outline-offset:2px}
+.sheet .alarmBox input:focus-visible{outline:2px solid var(--accent)}
+@media(max-width:299px){.alarmChoices{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .sheet [hidden]{display:none}
-.sheet .alarmNote{font-size:13px;color:var(--soft);line-height:1.35;margin-top:-9px}
+.sheet .alarmNote{font-size:13px;color:var(--soft);line-height:1.35;margin-top:6px}
 .sheet .alarmNote.error{color:#bc363c}
 .dark .sheet .alarmNote.error{color:#ff988d}
 .time{gap:4px}
@@ -807,7 +814,7 @@
         }
       }
       setInterval(rollover,60000);
-      const offsets=[["off","Нет"],["0","В момент события"],["5","За 5 минут"],["15","За 15 минут"],["30","За 30 минут"],["60","За час"],["1440","За сутки"],["custom","Своя дата и время"]];
+      const offsets=[["0","В срок"],["5","За 5 мин"],["15","За 15 мин"],["30","За 30 мин"],["60","За час"],["1440","За сутки"],["custom","Своя дата и время"]];
       const option=t=>t.reminder ?? (state.alerts&&t.time?"15":"off");
       function triggerAt(t){
         const v=option(t);
@@ -816,20 +823,46 @@
         return Date.parse(iso(t.day)+"T"+t.time+":00")-Number(v)*60000;
       }
       function alarmField(t){
-        const v=t.reminder??(state.alerts?"15":"off");
-        return '<label class="remind"><span hidden>Напоминание</span>'+icon("bell",20)+'Напомнить<output></output><select aria-label="Напомнить" name="reminder">'+
-          offsets.map(([val,label])=>'<option value="'+val+'" '+(val===v?'selected':'')+'>'+label+'</option>').join('')+
-          '</select></label><input hidden aria-label="Когда напомнить" type="datetime-local" name="custom" value="'+esc(t.custom||"")+'"><p class="alarmNote" role="status" hidden></p>';
+        const value=t.reminder??(state.alerts?"15":"off");
+        const choices=offsets.map(([minutes,label])=>b("offset",label,
+          minutes==="custom"?"customChoice":"","",'data-minutes="'+minutes+'"')).join("");
+        return '<div class="alarmBox"><input type="hidden" name="reminder" value="'+esc(value)+'">'+
+          b("toggleAlarm",icon("bell",20)+'Напомнить<i aria-hidden="true"></i>',"pref remind","","role=switch")+
+          '<div class="alarmChoices" role="group" aria-label="Когда напомнить" hidden>'+choices+'</div>'+
+          '<input hidden aria-label="Когда напомнить" type="datetime-local" name="custom" value="'+esc(t.custom||"")+'">'+
+          '<p class="alarmNote" role="status" hidden></p></div>';
       }
       function refreshAlarm(){
         const f=$(".sheet"),v=f.elements.reminder.value;
-        f.querySelector("output").textContent=offsets.find(x=>x[0]===v)[1];
-        f.querySelector(".remind").classList.toggle("enabled",v!=="off");
+        const enabled=v!=="off",toggle=f.querySelector(".remind");
+        toggle.classList.toggle("on",enabled);
+        toggle.setAttribute("aria-checked",String(enabled));
+        f.querySelector(".alarmChoices").hidden=!enabled;
+        f.querySelectorAll("[data-minutes]").forEach(button=>{
+          button.setAttribute("aria-pressed",String(button.dataset.minutes===v));
+        });
         f.elements.custom.hidden=v!=="custom";
         const note=f.querySelector(".alarmNote");
-        note.hidden=v==="off";
+        note.hidden=!enabled||!!window.Device;
         note.classList.remove("error");
-        note.textContent=window.Device?"Уведомление на телефоне":"В превью напоминание появится в открытой вкладке.";
+        note.textContent=window.Device?"":"В превью напоминания работают в открытой вкладке.";
+      }
+      function setAlarm(button){
+        const f=button.form,field=f.elements.reminder;
+        if(button.dataset.a==="toggleAlarm" && field.value!=="off"){
+          field.dataset.last=field.value;
+          field.value="off";
+        }else{
+          field.value=button.dataset.minutes||field.dataset.last||"15";
+        }
+        field.dispatchEvent(new Event("change",{bubbles:true}));
+        if(field.value!=="off"){
+          const target=field.value==="custom"?f.elements.custom:f.querySelector(".alarmChoices");
+          const save=f.querySelector(".save");
+          const end=save.getBoundingClientRect().bottom;
+          const start=f.querySelector(".remind").getBoundingClientRect().top;
+          (end-start<f.clientHeight ? save : target).scrollIntoView({block:"nearest"});
+        }
       }
       let pendingPermission=false;
       function permissionChanged(){
@@ -1180,7 +1213,7 @@
         const v=f.elements.reminder.value;
         if(!draft.done && v!=="off" && (draft.reminder!==undefined||draft.time)){
           const note=f.querySelector(".alarmNote");
-          function warn(message){note.hidden=false;note.classList.add("error");note.textContent=message;}
+          function warn(message){note.hidden=false;note.classList.add("error");note.textContent=message;note.scrollIntoView({block:"nearest"});}
           if(v!=="custom"&&!draft.time){
             if(!f.elements.time)$("#fields").innerHTML=dates(draft);
             f.elements.time.focus();
@@ -1188,7 +1221,7 @@
           }
           if(!(triggerAt(draft)>Date.now()))return warn("Выбери будущее время напоминания.");
           if(window.Device&&!Device.enabled()){
-            warn("Разреши уведомления на телефоне или выбери «Нет».");
+            warn("Разреши уведомления на телефоне или отключи напоминание.");
             Device.permission();return;
           }
         }
@@ -1269,6 +1302,7 @@
           }
           return;
         }
+        if (a==="toggleAlarm"||a==="offset")return setAlarm(button);
         if (a === "menu")return quickMenu(m);
         if (a === "settings"){if(window.Device&&!Device.enabled())state.alerts=false;return prefs(m);}
         if (a === "close") return closeSheet();
