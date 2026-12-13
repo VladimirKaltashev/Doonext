@@ -1,0 +1,1313 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content"
+    />
+    <title>Doonext · Light, Dark, Glass</title>
+    <meta
+      name="description"
+      content="Три минималистичные темы для мобильного списка задач Doonext"
+    />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #edeef2;
+        font:
+          16px -apple-system,
+          BlinkMacSystemFont,
+          "Helvetica Neue",
+          Arial,
+          sans-serif;
+        color: #17181b;
+        -webkit-font-smoothing: antialiased;
+      }
+      button,
+      input {
+        font: inherit;
+        color: inherit;
+        background: none;
+        border: 0;
+        padding: 0;
+        min-width: 0;
+        letter-spacing: inherit;
+      }
+      button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        touch-action: manipulation;
+        -webkit-tap-highlight-color: transparent;
+        transition: transform 0.14s;
+        gap: 7px;
+      }
+      button:active {
+        transform: scale(0.95);
+      }
+      button:focus-visible {
+        outline: 2px solid var(--accent, #2077f0);
+      }
+      svg {
+        pointer-events: none;
+        flex: none;
+      }
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+      }
+      #bar,
+      main {
+        width: min(95%, 1190px);
+        margin: auto;
+      }
+      #bar {
+        height: 72px;
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        letter-spacing: -0.8px;
+        font-size: 22px;
+        font-weight: 680;
+      }
+      #bar b {
+        display: grid;
+        place-items: center;
+        border-radius: 9px;
+        width: 30px;
+        height: 30px;
+        background: #161719;
+        color: white;
+      }
+      #bar button {
+        margin-left: auto;
+        color: #525662;
+        letter-spacing: -0.2px;
+        font-size: 14px;
+        font-weight: 500;
+        height: 40px;
+      }
+      main {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 2vw;
+        padding-bottom: 20px;
+      }
+      .variant {
+        min-width: 0;
+      }
+      .caption {
+        display: flex;
+        margin: 0 auto 15px;
+        gap: 8px;
+        font-size: 16px;
+        letter-spacing: -0.35px;
+        font-weight: 570;
+        height: 28px;
+      }
+      .caption i,
+      .swatch {
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        box-shadow: inset 0 0 0 1px #8e93ab44;
+        background: var(--bg);
+      }
+      .light {
+        --bg: white;
+        --text: #17181b;
+        --soft: #6a707c;
+        --line: #e9eaee;
+        --accent: #1268e9;
+        --ring: #c0c4cc;
+        --sheet: white;
+        --pill: #f1f3f7;
+      }
+      .dark {
+        --bg: #121315;
+        --text: #f7f7f8;
+        --soft: #a1a6b0;
+        --line: #2b2d30;
+        --accent: #71aaff;
+        --ring: #5f636b;
+        --sheet: #202124;
+        --pill: #303235;
+        color-scheme: dark;
+      }
+      .glass {
+        --bg: linear-gradient(155deg, #f7fcff, #dfedff 50%, #c6bffa);
+        --text: #13233e;
+        --soft: #4b5e78;
+        --line: #849bbc45;
+        --accent: #135ac9;
+        --ring: #8fa8c5;
+        --sheet: #f9fbffed;
+        --pill: #dfeafa;
+      }
+      .glass .caption i,
+      .swatch.glass {
+        background: linear-gradient(
+          145deg,
+          #b3e3ff,
+          #fff 40%,
+          #91bffa 58%,
+          #af9aff
+        );
+      }
+      .phone {
+        min-height: 0;
+        height: clamp(560px, 100dvh - 140px, 844px);
+        border-radius: 34px;
+        box-shadow:
+          0 6px 24px -10px #1d2b4b25,
+          0 0 0 1px #2424330c;
+        background: var(--bg);
+        color: var(--text);
+        position: relative;
+        overflow: hidden;
+        isolation: isolate;
+        --pad: 23px;
+        --row: 55px;
+      }
+      .scroll {
+        position: absolute;
+        inset: 0;
+        overflow: auto;
+        scrollbar-width: none;
+        overscroll-behavior: contain;
+        padding: calc(31px + env(safe-area-inset-top)) var(--pad)
+          calc(115px + env(safe-area-inset-bottom));
+        mask-image: linear-gradient(
+          black calc(100% - 98px),
+          transparent calc(100% - 40px)
+        );
+      }
+      .scroll::-webkit-scrollbar {
+        display: none;
+      }
+      header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 35px;
+      }
+      h1 {
+        font-size: 36px;
+        font-weight: 710;
+        letter-spacing: -1.65px;
+        line-height: 1.16;
+      }
+      .icon {
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        color: var(--soft);
+        flex: none;
+      }
+      .settings {
+        margin-right: -6px;
+        color: var(--text);
+      }
+      section + section {
+        margin-top: 30px;
+      }
+      h2 {
+        font-size: 18px;
+        line-height: 1.3;
+        letter-spacing: -0.52px;
+        font-weight: 630;
+        margin-bottom: 5px;
+      }
+      .today h2 {
+        color: var(--accent);
+      }
+      .row {
+        display: flex;
+        align-items: stretch;
+        min-height: var(--row);
+        position: relative;
+        touch-action: pan-y;
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-touch-callout: none;
+        transition: transform 0.18s;
+      }
+      .row + .row:before {
+        content: "";
+        position: absolute;
+        inset: 0 0 auto 34px;
+        height: 1px;
+        background: var(--line);
+      }
+      .check {
+        width: 42px;
+        margin-left: -10px;
+        margin-right: 2px;
+        flex: none;
+      }
+      .check i {
+        border-radius: 100%;
+        border: 1.65px solid var(--ring);
+        width: 22px;
+        height: 22px;
+        display: grid;
+        place-items: center;
+      }
+      .title {
+        font-size: 17px;
+        letter-spacing: -0.38px;
+        text-align: left;
+        justify-content: flex-start;
+        flex: 1;
+        line-height: 1.3;
+        font-weight: 430;
+        padding: 12px 0;
+        overflow-wrap: anywhere;
+      }
+      .time {
+        color: var(--soft);
+        font-size: 14px;
+        letter-spacing: -0.25px;
+        font-variant-numeric: tabular-nums;
+        flex: none;
+        padding-left: 10px;
+        min-width: 44px;
+        justify-content: flex-end;
+      }
+      .plus {
+        position: absolute;
+        right: var(--pad);
+        bottom: calc(22px + env(safe-area-inset-bottom));
+        background: #1269eb;
+        color: white;
+        width: 58px;
+        height: 58px;
+        border-radius: 50%;
+        box-shadow: 0 5px 16px #1062dc30;
+      }
+      .dark .plus {
+        background: #3884fa;
+      }
+      .glass .plus,
+      .glass .settings {
+        background: linear-gradient(145deg, #ffffffb0, #ffffff33);
+        color: var(--accent);
+        border: 1px solid #fffd;
+        box-shadow:
+          inset 1px 1px 2px white,
+          inset -1px -1px 3px #7c97d144,
+          0 5px 13px #2352ae23;
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+      }
+      .glass .settings {
+        color: var(--text);
+        margin-right: 0;
+      }
+      .done .title,
+      .step.on span {
+        text-decoration: line-through;
+        color: var(--soft);
+      }
+      .done i,
+      .step.on i {
+        background: #2476ec;
+        color: white;
+        border-color: #2476ec;
+      }
+      .compact {
+        --row: 46px;
+      }
+      .shade {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: flex-end;
+        background: #080f203d;
+        z-index: 2;
+      }
+      .sheet {
+        background: var(--sheet);
+        border-radius: 25px 25px 0 0;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        width: 100%;
+        max-height: 95%;
+        overflow: auto;
+        padding: 19px 19px calc(24px + env(safe-area-inset-bottom));
+        animation: slide 0.18s ease-out;
+        box-shadow: 0 -10px 42px #0001;
+        backdrop-filter: blur(22px);
+        -webkit-backdrop-filter: blur(22px);
+      }
+      .sheet > * {
+        flex: none;
+      }
+      .sheet h3 {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 20px;
+        letter-spacing: -0.6px;
+        font-weight: 640;
+      }
+      .sheet .icon {
+        width: 34px;
+        height: 34px;
+        background: var(--pill);
+      }
+      .sheet input {
+        width: 100%;
+        padding: 10px 0;
+        border-radius: 0;
+        outline: none;
+        border-bottom: 1px solid var(--line);
+        font-size: 17px;
+        min-height: 43px;
+      }
+      .sheet .new {
+        font-size: 20px;
+        letter-spacing: -0.5px;
+      }
+      .options {
+        display: flex;
+        gap: 6px;
+      }
+      .options button,
+      .action {
+        flex: 1;
+        min-height: 43px;
+        padding: 6px;
+        background: var(--pill);
+        border-radius: 13px;
+        font-size: 14px;
+        font-weight: 510;
+      }
+      .options .on,
+      .action.on {
+        color: var(--accent);
+        box-shadow: inset 0 0 0 1.5px var(--accent);
+      }
+      .options .swatch {
+        width: 18px;
+        height: 18px;
+      }
+      .save {
+        background: #1167e5;
+        color: white;
+        border-radius: 14px;
+        min-height: 47px;
+        font-weight: 570;
+      }
+      .link {
+        min-height: 36px;
+        color: var(--accent);
+        font-size: 15px;
+      }
+      .danger {
+        color: #dc4747;
+      }
+      .pref,
+      .step {
+        display: flex;
+        text-align: left;
+        min-height: 43px;
+        align-items: center;
+        gap: 10px;
+        font-size: 16px;
+        justify-content: space-between;
+        overflow-wrap: anywhere;
+      }
+      .pref i {
+        background: var(--ring);
+        width: 42px;
+        height: 25px;
+        display: flex;
+        border-radius: 24px;
+        padding: 3px;
+      }
+      .pref i:before {
+        content: "";
+        background: white;
+        width: 19px;
+        height: 19px;
+        border-radius: 50%;
+      }
+      .pref.on i {
+        background: #2374ec;
+        justify-content: flex-end;
+      }
+      .step {
+        justify-content: flex-start;
+        width: 100%;
+      }
+      .step i {
+        width: 19px;
+        height: 19px;
+        border: 1.4px solid var(--ring);
+        border-radius: 5px;
+        display: grid;
+        place-items: center;
+        flex: none;
+      }
+      .pair {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+      }
+      .pair label,
+      .pair input {
+        flex: 1;
+        min-width: 0;
+        color: var(--soft);
+        font-size: 14px;
+      }
+      .pair label input {
+        margin-top: 4px;
+        color: var(--text);
+        font-size: 16px;
+      }
+      .sheet p {
+        overflow-wrap: anywhere;
+      }
+      .empty {
+        color: var(--soft);
+      }
+      .toast {
+        position: absolute;
+        bottom: calc(30px + env(safe-area-inset-bottom));
+        left: 14px;
+        right: 92px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 5px;
+        min-height: 44px;
+        background: var(--sheet);
+        border: 1px solid var(--line);
+        box-shadow: 0 3px 14px #0001;
+        border-radius: 16px;
+        padding: 0 12px;
+        font-size: 14px;
+        z-index: 1;
+      }
+      .toast:empty {
+        display: none;
+      }
+      .toast button {
+        font-weight: 550;
+        color: var(--accent);
+        min-height: 42px;
+      }
+      @keyframes slide {
+        from {
+          transform: translateY(22px);
+          opacity: 0.6;
+        }
+      }
+      @media (min-width: 0px) {
+        #bar,
+        .caption,
+        .variant:not(.active) {
+          display: none;
+        }
+        main {
+          width: min(600px, 100%);
+          grid-template-columns: 1fr;
+          padding: 0;
+        }
+        .phone {
+          height: 100dvh;
+          border-radius: 0;
+          box-shadow: none;
+        }
+      }
+      @media (max-width: 369px), (min-width: 1000px) and (max-width: 1100px) {
+        .phone {
+          --pad: 17px;
+        }
+        .title {
+          font-size: 16px;
+        }
+        .time {
+          font-size: 13px;
+        }
+        .options button {
+          gap: 5px;
+          font-size: 13px;
+        }
+        .toast {
+          padding: 0 8px;
+          font-size: 13px;
+        }
+        .sheet {
+          padding-inline: 15px;
+        }
+      }
+      @media (max-height: 740px) {
+        header {
+          margin-bottom: 23px;
+        }
+        .scroll {
+          padding-top: 20px;
+        }
+        section + section {
+          margin-top: 20px;
+        }
+        .row {
+          min-height: min(var(--row), 49px);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          animation: none !important;
+          transition: none !important;
+        }
+      }
+
+/* Light — a quiet checklist. */
+.light h1{font-weight:760}
+.light .today h2{color:#095ed8}
+.light .row:active{background:#f6f9ff}
+.light .check i{border-width:2px}
+.light .time{font-weight:500}
+/* Dark — times align on the left, with a continuous timeline. */
+.dark{--bg:#101112;--accent:#bef797;--ring:#797d81;--line:#35383b;--soft:#b5b9bd}
+.dark .plus,.dark .save,.dark .done i,.dark .step.on i{background:var(--accent);color:#101510;box-shadow:none;border-color:transparent}
+.dark h1{font-weight:550;font-size:31px;letter-spacing:-1.2px}
+.dark h2{font-size:13px;letter-spacing:1.2px;text-transform:uppercase;color:var(--soft);margin-bottom:9px}
+.dark .row{min-height:var(--row)}
+.dark .row+.row:before{display:none}
+.dark .time{order:-2;min-width:54px;padding:0;justify-content:flex-start;font-size:14px}
+.dark .check{position:relative;margin:0;width:36px;margin-right:4px}
+.dark .check i{width:17px;height:17px;border-radius:6px}
+.dark .check:before,.dark .check:after{content:"";position:absolute;left:50%;width:1px;background:var(--line);height:calc(50% - 13px)}
+.dark .check:before{top:0}
+.dark .check:after{bottom:0}
+.dark .row:first-of-type .check:before,.dark .row:last-of-type .check:after{display:none}
+.dark .today .time{color:var(--accent)}
+.dark .row:active .title{color:var(--accent)}
+.dark .title{font-weight:500;letter-spacing:-.25px}
+/* Glass — three surfaces suspended over a refractive field. */
+.glass{--text:#0e2440;--accent:#104f9f;--soft:#304e6d;--ring:#446485aa;--line:#344c781f;--sheet:#f5fbffcb;--pill:#ffffff94}
+.glass .phone{background:linear-gradient(140deg,#d9edfc,#a5e0ee,#b5bdff)}
+
+.glass header{margin:0 4px 24px}
+.glass h1{font-size:34px;letter-spacing:-1.5px}
+.glass .scroll{padding-inline:calc(var(--pad) - 6px)}
+.glass section,.glass .sheet,.glass .plus,.glass .settings{
+ position:relative;isolation:isolate;
+ background:linear-gradient(135deg,#ffffff8a,#ffffff42 56%,#ffffff65);
+ border:1px solid #ffffffb0;
+ box-shadow:inset 1px 1px 1px #fff9,inset -1px -1px 2px #35558024,0 8px 22px -10px #2a4e8155;
+ -webkit-backdrop-filter:blur(5px) saturate(120%);backdrop-filter:blur(5px) saturate(120%);
+ transition:scale .32s cubic-bezier(.22,1.6,.38,1)}
+.glass section{border-radius:26px;padding:15px 16px 5px}
+.glass section+section{margin-top:14px}
+.glass h2{font-size:16px;margin:0 0 2px}
+.glass .row{min-height:calc(var(--row) - 4px)}
+.glass .plus{position:absolute;color:var(--text);background-color:#ffffff69}
+.glass .sheet{background-color:var(--sheet);backdrop-filter:blur(18px)}
+.glass .check i{box-shadow:inset 0 1px 3px #11355520,0 1px 1px #fff9}
+
+/* Shared anchored controls */
+.phone{--lift:0 2px 4px #1b2a4710,0 12px 30px -9px #202b5029}
+.phone .plus{height:54px;width:54px;border-radius:19px;bottom:calc(20px + env(safe-area-inset-bottom))}
+.plus svg{stroke-width:2}
+.history{position:absolute;left:var(--pad);bottom:calc(24px + env(safe-area-inset-bottom));padding:0 15px;height:46px;border-radius:16px;font-size:15px;font-weight:530;letter-spacing:-.28px;gap:8px;background:var(--sheet);box-shadow:var(--lift),0 0 0 1px var(--line)}
+.history small{font-variant-numeric:tabular-nums;color:var(--soft);font-size:14px}
+.history svg{color:var(--accent)}
+.toast:not(:empty)~.history{display:none}
+.phone .toast{bottom:calc(24px + env(safe-area-inset-bottom));min-height:46px;border-radius:16px}
+.archiveItem{display:flex;gap:12px;align-items:center;min-height:54px;border-top:1px solid var(--line);text-align:left;justify-content:flex-start;flex:none;overflow-wrap:anywhere}
+.archiveItem>span{flex:1;min-width:0}
+.archiveItem small{display:block;color:var(--soft);margin-top:3px}
+.archiveItem svg{color:var(--accent)}
+.sheet[data-kind=archive]{gap:7px}
+.sheet[data-kind=archive] h3{position:sticky;top:-19px;background:var(--sheet);z-index:1}
+.sheet[data-kind=archive] p{font-size:15px;color:var(--soft);padding:8px 0 16px}
+.phone .row.done .title,.phone .row.done .time{color:var(--soft);opacity:.8}
+.done .title{text-decoration-thickness:1.5px}
+.dark .history{box-shadow:0 0 0 1px #ffffff0e,0 5px 15px #0002}
+@media(prefers-reduced-motion:no-preference){
+ .justDone .check i{animation:pop .32s ease-out}
+ @keyframes pop{0%{transform:scale(.74)}50%{transform:scale(1.18)}}
+}
+/* White paper with a raised today sheet */
+.light{--accent:#5148e5;--text:#1b1c27;--soft:#697082;--line:#eaeaf2;--ring:#c4c7d6;--pill:#f3f3fa}
+.light .phone{background:#fff}
+.light .settings{border-radius:15px;background:white;box-shadow:0 0 0 1px #1727430b,0 3px 9px #1c21460e,0 1px 2px #1c21460a;margin-right:0}
+.light header{margin-bottom:25px}
+.light .today{padding:18px 14px 6px;margin-inline:-9px;border-radius:23px;
+ background:linear-gradient(155deg,#f7f7ff,#fff 50%);border:1px solid #eeedf9;
+ box-shadow:0 1px 2px #23245208,0 5px 12px -4px #292d6212,0 18px 32px -16px #34377730}
+.light .today h2{color:var(--accent);display:flex;align-items:center;gap:9px}
+.light .today h2:before{content:"";width:17px;height:17px;display:inline-block;border-radius:50%;background:conic-gradient(var(--accent) var(--progress),#deddfb 0);mask:radial-gradient(circle,transparent 44%,black 49%);-webkit-mask:radial-gradient(circle,transparent 44%,black 49%)}
+.light .today .time{color:#525572;font-weight:550}
+.light .plus,.light .save,.light .done i,.light .step.on i{background:linear-gradient(150deg,#776efa,#5044e4 68%,#4138c7);border:0;color:white}
+.light .plus{box-shadow:inset 0 2px 2px #ffffff55,inset 0 -2px 2px #28239b55,0 2px 4px #332b9230,0 9px 19px -4px #463adc60}
+.light .plus:active{transform:translateY(2px) scale(.95);box-shadow:0 2px 6px #463adc37}
+.light .check i{box-shadow:inset 0 1px 2px #2c30450c;border-width:1.6px}
+.light .title{font-weight:470}
+.light .history{border:1px solid #fff}
+.light .sheet{box-shadow:0 -6px 35px #23213414}
+/* Glass — slow independent bands of light */
+.glass .phone{background:#d9e6fd}
+.aurora,.aurora:before,.aurora:after{position:absolute;pointer-events:none;inset:0}
+.aurora{overflow:hidden;background:linear-gradient(155deg,#f9faff,#bdcaff 44%,#dbf8fc 76%,#ffd9eb)}
+.aurora:before,.aurora:after{content:"";inset:-24%;will-change:transform;mask-image:linear-gradient(90deg,transparent,#000 13%,#000 87%,transparent);-webkit-mask-image:linear-gradient(90deg,transparent,#000 13%,#000 87%,transparent)}
+.aurora:before{background:radial-gradient(ellipse 44% 36% at 30% 27%,#ffcfdf,transparent),radial-gradient(ellipse 47% 47% at 72% 58%,#81dfe9,transparent),radial-gradient(ellipse 56% 44% at 24% 75%,#a396fc,transparent);animation:drift 12s ease-in-out infinite alternate}
+.aurora:after{background:linear-gradient(118deg,transparent 24%,#ffffff94 37%,#fdf5cf66 40%,transparent 47%,#8e90ff66 54%,transparent 63%,#ffffff85 72%,transparent 82%);animation:gleam 9s ease-in-out infinite alternate}
+@keyframes drift{from{transform:translate(-9%,7%) rotate(-12deg)}to{transform:translate(11%,-10%) rotate(24deg)}}
+@keyframes gleam{from{transform:translateX(-12%) skewX(-5deg)}to{transform:translateX(12%) skewX(5deg)}}
+.glass .history,.glass .plus{background:#ffffff99;border:1px solid #fffd;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:inset 0 1px 2px #fff9,0 6px 20px -7px #27397345}
+.glass .time{font-weight:520}
+@media(prefers-reduced-motion:reduce){.aurora:before,.aurora:after{animation:none;will-change:auto}}
+    body{background:var(--sheet,#fff)}
+.phone{height:100vh;height:100dvh}
+.footnote{color:var(--soft);font-size:13px;line-height:1.4}
+.empty{font-size:16px;text-align:center;margin-top:22vh}
+.sheet>*{flex-shrink:0}
+@media(max-height:450px){.sheet{padding-top:12px;gap:9px}.sheet input{min-height:42px}}
+</style>
+  </head>
+  <body>
+    <div id="bar"></div>
+    <main></main>
+    <script>
+      const $ = (q) => document.querySelector(q),
+        modes = ["light", "dark", "glass"],
+        cap = (s) => s[0].toUpperCase() + s.slice(1);
+      const art = '<div class="aurora" aria-hidden="true"></div>';
+      const icons = {
+        history: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M7.5 12l3 3 6-6",
+        check: "M5 12l5 5L20 6",
+        plus: "M4 12h16M12 4v16",
+        close: "M6 6l12 12M18 6L6 18",
+        sliders:
+          "M3 7h3m5 0h10M3 17h10m5 0h3M11 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M18 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0",
+        reset: "M3 10a9 9 0 1 1 1 7M3 4v6h6",
+        calendar:
+          "M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2M3 10h18M7 3v4m10-4v4",
+      };
+      const icon = (n, w = 20) =>
+        '<svg aria-hidden="true" width="' +
+        w +
+        '" height="' +
+        w +
+        '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' +
+        (n === "check" ? 2.6 : 1.7) +
+        '" stroke-linecap="round" stroke-linejoin="round"><path d="' +
+        icons[n] +
+        '"/></svg>';
+      const esc = (s) =>
+        String(s)
+          .replaceAll("&", "&amp;")
+          .replaceAll("<", "&lt;")
+          .replaceAll(">", "&gt;")
+          .replaceAll('"', "&quot;");
+      const b = (a, s, c = "", label = "", attrs = "") =>
+        '<button type="button" class="' +
+        c +
+        '" data-a="' +
+        a +
+        '" ' +
+        (label ? 'aria-label="' + esc(label) + '" ' : "") +
+        attrs +
+        ">" +
+        s +
+        "</button>";
+      const today = new Date();
+      today.setHours(12, 0, 0, 0);
+      function date(n) {
+        const d = new Date(today);
+        d.setDate(d.getDate() + n);
+        return d;
+      }
+      function iso(n) {
+        const d = date(n);
+        return [
+          d.getFullYear(),
+          String(d.getMonth() + 1).padStart(2, "0"),
+          String(d.getDate()).padStart(2, "0"),
+        ].join("-");
+      }
+      const dayName = (n) =>
+        ["Сегодня", "Завтра"][n] ||
+        date(n)
+          .toLocaleDateString("ru-RU", { day: "numeric", month: "short" })
+          .replace(".", "");
+      const empty = (id, title, day, time = "", steps = []) => ({
+        id,
+        title,
+        day,
+        time,
+        steps,
+        done: false,
+      });
+      function initial() {
+        return {
+          compact: false,
+          date: iso(0),
+          alerts:false, tasks: [],
+        };
+      }
+      let state = initial(),
+        undo = null,
+        timer,
+        mode = "light",
+        draft = null,
+        drag;
+      const key = "dn.mobile.tasks";
+      const session = Date.now().toString(36) + Math.random().toString(36).slice(2);
+      try {
+        const legacy = Object.keys(localStorage).filter(k=>/^dn[.]minimal[.]v2[.]\d{4}-\d\d-\d\d$/.test(k)).sort().pop();
+        const saved = localStorage.getItem(key);
+        state = JSON.parse(saved || (legacy && localStorage.getItem(legacy)) || 'null') || state;
+        const previous = state.date || legacy?.slice(-10) || iso(0);
+        const shift = Math.round((today - new Date(previous+'T12:00:00'))/86400000);
+        for(const t of state.tasks) t.day -= shift;
+        state.date = iso(0);
+        mode = localStorage.getItem("dn.minimal.theme") || mode;
+      } catch {}
+      function rollover(){
+        const now = new Date();now.setHours(12,0,0,0);
+        const diff=Math.round((now-today)/86400000);
+        if(diff){
+          today.setTime(now.getTime());
+          for(const t of state.tasks)t.day-=diff;
+          if(draft)draft.day-=diff;
+          state.date=iso(0);persist();render();clear();
+        }
+      }
+      setInterval(rollover,60000);
+      function permissionChanged(){
+        state.alerts=Device.enabled();persist();
+        if(document.querySelector('[data-kind="prefs"]'))prefs(mode);
+      }
+      function notifications(){
+        if(!window.Device)return;
+        const items=[];
+        if(state.alerts)for(const t of state.tasks){
+          if(!t.time||t.done)continue;
+          const at=Date.parse(iso(t.day)+'T'+t.time+':00')-900000;
+          if(at>Date.now())items.push({id:t.id,title:t.title,time:t.time,at});
+        }
+        Device.alarms(JSON.stringify(items.sort((a,b)=>a.at-b.at).slice(0,100)));
+      }
+      function persist() {
+        notifications();
+        try {
+          localStorage.setItem(key, JSON.stringify(state));
+          localStorage.setItem("dn.minimal.theme", mode);
+        } catch {}
+      }
+      function select() {
+        const h = "";
+        if (modes.includes(h)) mode = h;
+        else if (h === "ink") mode = "dark";
+        else if (h === "paper") mode = "light";
+        if (!modes.includes(mode)) mode = "light";
+        window.Device?.theme(mode==="dark");
+        modes.forEach((m) => $("#" + m).classList.toggle("active", m === mode));
+      }
+      function choose(m) {
+        mode = m;
+        select();
+        persist();
+        closeSheet();
+      }
+      $("main").innerHTML = modes
+        .map(
+          (m) =>
+            '<article class="variant ' +
+            m +
+            '" id="' +
+            m +
+            '" aria-label="' +
+            cap(m) +
+            '"><div class="caption"><i></i>' +
+            cap(m) +
+            '</div><div class="phone">' +
+            (m === "glass" ? art : "") +
+            '<div class="scroll"><header><h1>Задачи</h1>' +
+            b("settings", icon("sliders", 22), "icon settings", "Настройки") +
+            '</header><div class="list"></div></div>' +
+            b("add", icon("plus", 30), "plus", "Добавить задачу") +
+            '<div class="toast" role="status"></div>' +
+            b("archive","","history","Выполненные") +
+            '<div class="layer"></div></div></article>',
+        )
+        .join("");
+      function row(t) {
+        const when = t.day < 0 || t.day > 1 ? dayName(t.day) : t.time;
+        return (
+          '<div class="row ' +
+          (t.done ? "done" : "") +
+          '" data-id="' +
+          t.id +
+          '">' +
+          b(
+            "done",
+            "<i>" + (t.done ? icon("check", 15) : "") + "</i>",
+            "check",
+            (t.done ? "Вернуть " : "Выполнить ") + t.title,
+          ) +
+          b("details", esc(t.title), "title") +
+          b("date", esc(when), "time", "Перенести " + t.title) +
+          "</div>"
+        );
+      }
+      function render() {
+        let sorted = state.tasks.filter(t=>!t.done || t.session===session)
+          .slice()
+          .sort(
+            (a, b) =>
+              a.day - b.day || (a.time || "99").localeCompare(b.time || "99"),
+          );
+        let result = "";
+        for (let [name, filter] of [
+          ["Сегодня", (t) => t.day === 0],
+          ["Завтра", (t) => t.day === 1],
+          ["Позже", (t) => t.day > 1],["Срок прошёл", (t) => t.day < 0],
+
+        ]) {
+          const items = sorted.filter(filter);
+          if (items.length)
+            result +=
+              '<section class="' +
+              (name === "Сегодня" ? "today" : "") +
+              '"><h2>' +
+              name +
+              "</h2>" +
+              items.map(row).join("") +
+              "</section>";
+        }
+        for (let m of modes) {
+          const current = sorted.filter(t=>t.day===0);
+          const fraction = current.filter(t=>t.done).length / (current.length || 1);
+          const root = $("#"+m);
+          root.style.setProperty("--progress",fraction*100+"%");
+          const count=state.tasks.filter(t=>t.done).length;
+          root.querySelector(".history").innerHTML = icon("history",19)+"Выполненные"+(count?"<small>"+count+"</small>":"");
+          $("#" + m + " .phone").classList.toggle("compact", state.compact);
+          $("#" + m + " .list").innerHTML =
+            result || '<p class="empty">Добавь первое дело кнопкой «+»</p>';
+        }
+      }
+      const each = (q, fn) => document.querySelectorAll(q).forEach(fn);
+      function closeSheet() {
+        each(".layer", (x) => x.replaceChildren());
+        each(".scroll,.plus,.history", (x) => (x.inert = false));
+      }
+      function clear() {
+        each(".toast", (x) => x.replaceChildren());
+        clearTimeout(timer);
+      }
+      function commit(fn, msg, m) {
+        undo = JSON.stringify(state);
+        fn();
+        persist();
+        closeSheet();
+        render();
+        clear();
+        $("#" + m + " .toast").innerHTML = msg + b("undo", "Отменить");
+        timer = setTimeout(clear, 4300);
+      }
+      function sheet(m, title, body, kind) {
+        closeSheet();
+        clear();
+        let root = $("#" + m);
+        root.querySelector(".layer").innerHTML =
+          '<div class="shade"><form class="sheet" data-kind="' +
+          kind +
+          '" role="dialog" aria-modal="true" aria-label="' +
+          title +
+          '"><h3>' +
+          title +
+          b("close", icon("close", 17), "icon", "Закрыть") +
+          "</h3>" +
+          body +
+          "</form></div>";
+        root.querySelector(".scroll").inert = true;
+        root.querySelector(".plus").inert = true;
+        root.querySelector(".history").inert = true;
+      }
+      function prefs(m) {
+        const toggle = (k, s) =>
+          b(
+            k,
+            s + "<i></i>",
+            "pref " + (state[k] ? "on" : ""),
+            "",
+            'aria-pressed="' + state[k] + '"',
+          );
+        sheet(
+          m,
+          "Настройки",
+          '<div class="options">' +
+            modes
+              .map((x) =>
+                b(
+                  x,
+                  '<i class="swatch ' + x + '"></i>' + cap(x),
+                  "theme " + (m === x ? "on" : ""),
+                  "",
+                  'aria-pressed="' + (x === m) + '"',
+                ),
+              )
+              .join("") +
+            "</div>" +
+            toggle("compact", "Компактный список") +
+
+            toggle("alerts", "За 15 минут до срока") +
+            '<p class="footnote">Напоминания для задач со временем. Android может доставить их позже.</p>'+
+            b("telegram","Открыть бот в Telegram ↗","link")+
+            '<p class="footnote">Задачи хранятся на телефоне отдельно от бота.</p>' ,
+          "prefs",
+        );
+      }
+      const actions = (n, kind) =>
+        '<div class="options">' +
+        [0, 1, 2]
+          .map((i) =>
+            b(
+              kind + i,
+              i === 2 ? "Послезавтра" : dayName(i),
+              "action " + (i === n ? "on" : ""),
+            ),
+          )
+          .join("") +
+        "</div>";
+      const dates = (t) =>
+        '<div class="pair"><label>Дата<input name="day" type="date" data-min="' +
+        iso(0) +
+        '" value="' +
+        iso(t.day) +
+        '" required></label><label>Время<input name="time" type="time" value="' +
+        t.time +
+        '"></label></div>';
+      function schedule(m, t) {
+        draft = { ...t };
+        sheet(
+          m,
+          "Перенести",
+          "<p>" +
+            esc(t.title) +
+            "</p>" +
+            actions(t.day, "move") +
+            dates(t) +
+            '<button class="save">Сохранить</button>',
+          "date",
+        );
+      }
+      function readTime(f) {
+        if (!f.elements.day) return;
+        if (f.elements.day.value)
+          draft.day = Math.round(
+            (new Date(f.elements.day.value + "T12:00:00") - today) / 86400000,
+          );
+        draft.time = f.elements.time.value;
+      }
+      function edit(m, t) {
+        draft = t ? JSON.parse(JSON.stringify(t)) : empty(0, "", 0);
+        sheet(
+          m,
+          t ? "Задача" : "Новое дело",
+          '<input class="new" name="task" autocapitalize="sentences" autocomplete="off" aria-label="Название" placeholder="Что нужно сделать?" maxlength="150" required value="' +
+            esc(draft.title) +
+            '">' +
+            '<div class="options">' +
+            b("pick0", "Сегодня", "action " + (draft.day === 0 ? "on" : "")) +
+            b("pick1", "Завтра", "action " + (draft.day === 1 ? "on" : "")) +
+            b(
+              "more",
+              icon("calendar", 16) +
+                (draft.day > 1 ? dayName(draft.day) : "Срок"),
+              "action " + (draft.day > 1 ? "on" : ""),
+            ) +
+            '</div><div id="fields">' +
+            (t ? dates(t) : "") +
+            '</div><div id="steps"></div>' +
+            (t
+              ? '<div class="pair"><input name="sub" placeholder="Новый этап" maxlength="90" aria-label="Новый этап">' +
+                b("stepAdd", icon("plus"), "icon", "Добавить этап") +
+                "</div>"
+              : "") +
+            '<button class="save">' +
+            (t ? "Сохранить" : "Добавить") +
+            "</button>" +
+            (t ? b("delete", "Удалить", "link danger") : ""),
+          "edit",
+        );
+        drawSteps();
+        if (!t) $(".new").focus();
+      }
+      function drawSteps() {
+        $("#steps").innerHTML = draft.steps
+          .map((s, i) =>
+            b(
+              "step" + i,
+              "<i>" +
+                (s.done ? icon("check", 15) : "") +
+                "</i><span>" +
+                esc(s.text) +
+                "</span>",
+              "step " + (s.done ? "on" : ""),
+              "",
+              'aria-pressed="' + !!s.done + '"',
+            ),
+          )
+          .join("");
+        $("#steps").hidden = !draft.steps.length;
+      }
+      function addStep() {
+        let el = $("[name=sub]");
+        if (el.value.trim()) {
+          draft.steps.push({ text: el.value.trim(), done: false });
+          el.value = "";
+          drawSteps();
+        }
+        el.focus();
+      }
+      function parse(s) {
+        let d = s.match(/(?:^|\s)(сегодня|завтра|послезавтра)(?=\s|$)/iu),
+          t = s.match(
+            /(?:^|\s)(?:в\s+([01]?\d|2[0-3])(?::([0-5]\d))?|([01]?\d|2[0-3]):([0-5]\d))(?=\s|$)/iu,
+          );
+        if (d && !draft.explicit) {
+          draft.day = ["сегодня", "завтра", "послезавтра"].indexOf(
+            d[1].toLowerCase(),
+          );
+          s = s.replace(d[0], " ");
+        }
+        if (t && !draft.time) {
+          draft.time =
+            (t[1] || t[3]).padStart(2, "0") + ":" + (t[2] || t[4] || "00");
+          s = s.replace(t[0], " ");
+        }
+        return s.trim().replace(/\s+/g, " ");
+      }
+      function saveTask(m) {
+        const isNew = !draft.id;
+        delete draft.explicit;
+        commit(
+          () => {
+            if (isNew) {
+              draft.id = Date.now();
+              state.tasks.push(draft);
+            } else
+              Object.assign(
+                state.tasks.find((t) => t.id === draft.id),
+                draft,
+              );
+          },
+          isNew ? "Добавлено" : "Сохранено",
+          m,
+        );
+        if (isNew)
+          $("#" + m + ' [data-id="' + draft.id + '"]')?.scrollIntoView({
+            block: "center",
+          });
+      }
+      document.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const f = e.target,
+          m = f.closest("article").id;
+        if (["prefs","archive"].includes(f.dataset.kind)) return;
+        readTime(f);
+        if (f.dataset.kind === "edit") {
+          let text = f.elements.task.value.trim();
+          if (!text) {
+            f.elements.task.focus();
+            return;
+          }
+          draft.title = draft.id ? text : cap(parse(text) || text);
+          if (f.elements.sub?.value.trim()) addStep();
+        }
+        saveTask(m);
+      });
+      function archive(m) {
+        const tasks = state.tasks.filter(t=>t.done).sort((a,b)=>(b.completed||0)-(a.completed||0));
+        const body = tasks.map(t=>{
+          const day = t.completed ? new Date(t.completed).toLocaleDateString("ru-RU",{day:"numeric",month:"long",year:"numeric"}) : "";
+          return b("restore",icon("history",21)+"<span>"+esc(t.title)+"<small>"+day+"</small></span>"+icon("reset",17),
+            "archiveItem","Вернуть в список "+t.title,'data-task="'+t.id+'"');
+        }).join("");
+        sheet(m,"Выполненные",body || "<p>Здесь появятся задачи, которые ты отметишь галочкой.</p>","archive");
+      }
+      function finish(m,t) {
+        clear();
+        t.done=!t.done;
+        if(t.done){ t.session=session; t.completed=Date.now(); }
+        else { delete t.session; delete t.completed; }
+        persist();
+        render();
+        if(t.done) each('.row[data-id="'+t.id+'"]',el=>el.classList.add("justDone"));
+      }
+      let ignore = 0;
+      document.addEventListener("click", (e) => {
+        if (e.target.matches(".shade")) return closeSheet();
+        const button = e.target.closest("[data-a]");
+        if (!button || performance.now() < ignore) return;
+        let a = button.dataset.a,
+          m = button.closest("article")?.id || mode,
+          t = state.tasks.find(
+            (t) => t.id == button.closest(".row")?.dataset.id,
+          );
+        if (modes.includes(a)) return choose(a);
+        if (a === "archive") return archive(m);
+        if (a === "restore") {
+          const restored=state.tasks.find(x=>x.id==button.dataset.task);
+          closeSheet();
+          if(restored?.done) {
+            finish(m,restored);
+            $("#"+m+' .row[data-id="'+restored.id+'"]')?.scrollIntoView({block:"nearest"});
+          }
+          return;
+        }
+        if (a === "settings"){if(window.Device&&!Device.enabled())state.alerts=false;return prefs(m);}
+        if (a === "close") return closeSheet();
+        if (a === "compact") {
+          state[a] = !state[a];
+          persist();
+          render();
+          prefs(m);
+          return;
+        }
+        if(a==="telegram"){window.Device?.telegram();return}
+        if(a==="alerts"){
+          if(!state.alerts && window.Device && !Device.enabled()){Device.permission();return}
+          state.alerts=!state.alerts;persist();prefs(m);return;
+        }
+        if (a === "undo" && undo) {
+          state = JSON.parse(undo);
+          persist();
+          render();
+          clear();
+          undo = null;
+          return;
+        }
+        if (a === "done") return finish(m, t);
+        if (a === "add") return edit(m);
+        if (a === "details") return edit(m, t);
+        if (a === "date") return schedule(m, t);
+        if (a === "delete")
+          return commit(
+            () => (state.tasks = state.tasks.filter((v) => v.id !== draft.id)),
+            "Удалено",
+            m,
+          );
+        if (a === "more") {
+          if (!$("#fields").innerHTML) $("#fields").innerHTML = dates(draft);
+          else $("input[name=day]").focus();
+          return;
+        }
+        if (a.startsWith("pick")) {
+          draft.day = Number(a.slice(-1));
+          draft.explicit = true;
+          each(".options button", (x) =>
+            x.classList.toggle("on", x === button),
+          );
+          if ($("input[name=day]")) $("input[name=day]").value = iso(draft.day);
+          return;
+        }
+        if (a.startsWith("move")) {
+          readTime(button.form);
+          draft.day = Number(a.slice(-1));
+          return saveTask(m);
+        }
+        if (a === "stepAdd") return addStep();
+        if (a.startsWith("step")) {
+          const s = draft.steps[+a.slice(4)];
+          s.done = !s.done;
+          drawSteps();
+        }
+      });
+      document.addEventListener("change", (e) => {
+        if (e.target.name === "day" && e.target.value) {
+          readTime(e.target.form);
+          draft.explicit = true;
+          each(".options button", (x) =>
+            x.classList.toggle(
+              "on",
+              x.dataset.a === "pick" + draft.day ||
+                x.dataset.a === "move" + draft.day ||
+                (x.dataset.a === "more" && draft.day > 1),
+            ),
+          );
+        }
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") closeSheet();
+        if (e.key === "Enter" && e.target.name === "sub") {
+          e.preventDefault();
+          addStep();
+        }
+      });
+      function release() {
+        if (!drag) return;
+        clearTimeout(drag.timer);
+        drag.row.style.transform = "";
+        drag.row.style.opacity = "";
+        drag = null;
+      }
+      document.addEventListener("pointerdown", (e) => {
+        const row = e.target.closest(".row");
+        if (!row || e.button !== 0) return;
+        release();
+        let m = row.closest("article").id,
+          t = state.tasks.find((t) => t.id == row.dataset.id);
+        drag = {
+          row,
+          m,
+          t,
+          x: e.clientX,
+          y: e.clientY,
+          timer: setTimeout(() => {
+            release();
+            ignore = performance.now() + 400;
+            schedule(m, t);
+          }, 510),
+        };
+      });
+      document.addEventListener("pointermove", (e) => {
+        if (!drag) return;
+        let dx = e.clientX - drag.x,
+          dy = e.clientY - drag.y;
+        if (Math.abs(dy) > 9 && Math.abs(dy) > Math.abs(dx)) return release();
+        if (Math.abs(dx) > 9) {
+          clearTimeout(drag.timer);
+          drag.dx = dx;
+          drag.row.style.transform =
+            "translateX(" + Math.max(-64, Math.min(64, dx * 0.7)) + "px)";
+          drag.row.style.opacity = Math.abs(dx) > 66 ? ".45" : ".8";
+        }
+      });
+      document.addEventListener("pointerup", () => {
+        if (!drag) return;
+        let { dx, m, t } = drag;
+        release();
+        if (dx) ignore = performance.now() + 260;
+        if (dx < -66) schedule(m, t);
+        if (dx > 66) finish(m, t);
+      });
+      window.addEventListener("pointercancel", release);
+      window.addEventListener("blur", release);
+      window.addEventListener("hashchange", select);
+      window.addEventListener("pageshow", e=>{ if(e.persisted) location.reload(); });
+      select();
+      persist();
+      render();
+
+    </script>
+  </body>
+</html>

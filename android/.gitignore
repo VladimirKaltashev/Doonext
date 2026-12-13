@@ -1,0 +1,8 @@
+build/
+node_modules/
+*.jks
+*.keystore
+*.p12
+*.idsig
+*.apk
+pass

@@ -1,5 +1,7 @@
 # Doonext
 
+[Android 0.4 · Автономная версия и сборка APK](android/README.md)
+
 Нажми **Открыть задачи** под полем ввода в Telegram. Удерживай задачу, чтобы перенести срок. Если задание уже в переписке, просто перешли его боту.
 
 [Открыть в Telegram](https://t.me/tasks_planner29_bot) · [Этапы разработки](CHANGELOG.md) · [План](docs/telegram-plan.md) · [Run locally](docs/operations.md)
