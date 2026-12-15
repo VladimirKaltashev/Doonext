@@ -39,6 +39,10 @@ type TelegramWebApp = {
   initData: string;
   platform?: string;
   sendData?: (data: string) => void;
+  isVersionAtLeast?: (version: string) => boolean;
+  setBackgroundColor?: (color: string) => void;
+  setHeaderColor?: (color: string) => void;
+  setBottomBarColor?: (color: string) => void;
   ready: () => void;
   expand: () => void;
 };
@@ -135,8 +139,32 @@ const isUrgent = (task: Task, tomorrowKey: string) =>
       task.dueDate <= tomorrowKey,
   );
 
+function useTelegramBackground(ready: boolean) {
+  useEffect(() => {
+    const tg = window.Telegram?.WebApp;
+    if (!ready || !tg?.isVersionAtLeast?.("6.1")) return;
+    const root = document.documentElement;
+    function sync() {
+      const color = getComputedStyle(root).getPropertyValue("--paper").trim();
+      if (!/^#[a-f0-9]{3}([a-f0-9]{3})?$/i.test(color)) return;
+      const hex = color.length === 4
+        ? color.replace(/[a-f0-9]/gi, "$&$&")
+        : color;
+      tg?.setBackgroundColor?.(hex);
+      if (tg?.isVersionAtLeast?.("6.9")) tg.setHeaderColor?.(hex);
+      if (tg?.isVersionAtLeast?.("7.10")) tg.setBottomBarColor?.(hex);
+    }
+    // Observe the resolved theme, including automatic Telegram and OS changes.
+    const observer = new MutationObserver(sync);
+    observer.observe(root, { attributeFilter: ["data-theme"] });
+    sync();
+    return () => observer.disconnect();
+  }, [ready]);
+}
+
 export default function Home() {
   const { prefs, update, ready } = usePreferences();
+  useTelegramBackground(ready);
   const en = prefs.language === "en";
   const [settings, setSettings] = useState(false);
   const [action, setAction] = useState<Task | null>(null);
@@ -771,6 +799,14 @@ export default function Home() {
   };
   return (
     <div className={prefs.compact ? "app-shell compact" : "app-shell"}>
+      <style>{`
+        [data-theme=dark] .dock::before {
+          inset: -28px calc(50% - 50vw) -65px;
+          background: linear-gradient(transparent, var(--paper) 28px);
+        }
+        [data-theme=dark] .timeButton { align-items: center; }
+        .quick .auto { background: linear-gradient(110deg, #fff 50%, #17181a 50%); }
+      `}</style>
       <div className="aurora" aria-hidden="true" />
       <main className="content">
         <header className="page-header">
