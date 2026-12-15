@@ -97,23 +97,14 @@ test("private Telegram webhook, D1 migrations, interactive steps and recovery", 
     });
   assert.equal(await post({}, "wrong"), 403);
   const start = await send(1, "/start");
-  assert.equal(start.reply_markup.is_persistent, true);
-  assert.equal(requests.length, 0);
-  assert.deepEqual(
-    start.reply_markup.keyboard.map((row) => row.map((b) => b.text)),
-    [["Открыть задачи"]],
-  );
-  assert.equal(start.reply_markup.one_time_keyboard, false);
-  assert.equal(start.reply_markup.resize_keyboard, true);
-  const link = start.reply_markup.keyboard[0][0].web_app.url;
-  assert.match(
-    link,
-    /^https:\/\/telegram-zadachi-vlad-2026\.vladongold\.chatgpt\.site\/\?keyboard=[a-f0-9]{32}$/,
-  );
-  assert.equal(
-    (await send(30, "/menu")).reply_markup.keyboard[0][0].web_app.url,
-    link,
-  );
+  assert.deepEqual(start.reply_markup, {remove_keyboard:true});
+  assert.match(start.text, /Задачи.*рядом с полем ввода/);
+  assert.deepEqual(requests[0], {menu_button: {
+    type: "web_app", text: "Задачи",
+    web_app: {url: "https://telegram-zadachi-vlad-2026.vladongold.chatgpt.site/"},
+  }});
+  assert.deepEqual(requests[1], {chat_id:7, menu_button:{type:"default"}});
+  assert.deepEqual((await send(30, "/menu")).reply_markup, {remove_keyboard:true});
   assert.match(start.text, /Перешли задание/);
   assert.doesNotMatch(start.text, /\/menu|\/panel|\/en/);
   assert.equal(
@@ -122,6 +113,7 @@ test("private Telegram webhook, D1 migrations, interactive steps and recovery", 
     ).reply_markup.inline_keyboard[0][0].web_app.url.startsWith("https://"),
     true,
   );
+  assert.deepEqual(requests.slice(-2), requests.slice(0, 2));
   const first = await send(2, "Завтра в 17 созвон 30 мин");
   assert.match(first.text, /17:00/);
   await send(3, "Письмо");
@@ -346,7 +338,7 @@ test("scheduler prunes legacy suggestions and restores the direct Mini App butto
         "week",
       ].map((command) => ({ command, description: "Old" })),
     ],
-    getChatMenuButton: { type: "commands" },
+    getChatMenuButton: { type: "web_app", text:"Задачи", web_app:{url:"https://old.invalid/"} },
     getMyDescription: { description: "Owner intro" },
   };
   const mock = async (url, options) => {
@@ -464,11 +456,12 @@ test("one task message gets one short reply, including on an existing v36 chat",
   const keys = (m) => m.reply_markup.inline_keyboard.flat();
   const labels = (m) => keys(m).map((b) => b.text);
   db.exec(
-    "insert into chat_preferences (user_id, menu_version, language) values ('tg:6',2,'ru')",
+    "insert into chat_preferences (user_id, menu_version, language) values ('tg:6',4,'ru')",
   );
   const input = "Мне надо сдать дз по английскому";
   const reply = await send(1, input);
-  assert.equal(calls.length, 0);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0][1].reply_markup, {remove_keyboard:true});
   assert.equal(reply.text, "Сдать ДЗ по английскому\nКогда сдавать?");
   assert.deepEqual(labels(reply), ["Сегодня", "Завтра", "Другая дата"]);
   assert.equal(
@@ -477,7 +470,8 @@ test("one task message gets one short reply, including on an existing v36 chat",
   );
   assert.equal(db.prepare("select due_date from tasks").get().due_date, null);
   const dated = await send(2, "Мне нужно отправить письмо завтра в 17");
-  assert.equal(calls.length, 0);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0][1].reply_markup, {remove_keyboard:true});
   assert.match(dated.text, /Отправить письмо\nЗавтра · 17:00/);
   assert.deepEqual(labels(dated), ["Перенести", "Открыть"]);
   const changed = await tap(keys(reply)[1].callback_data);
@@ -503,25 +497,17 @@ test("one task message gets one short reply, including on an existing v36 chat",
   );
   assert.equal(db.prepare("select count(*) n from tasks").get().n, 4);
   const menu = await send(7, "/menu");
-  assert.equal(menu.reply_markup.keyboard.flat().length, 1);
-  assert.equal(menu.reply_markup.keyboard.length, 1);
+  assert.deepEqual(menu.reply_markup, {remove_keyboard:true});
   assert.equal(
     db
       .prepare(
         "select menu_version v from chat_preferences where user_id='tg:6'",
       )
       .get().v,
-    4,
+    5,
   );
   const en = await send(8, "/en");
-  assert.deepEqual(
-    en.reply_markup.keyboard.flat().map((b) => b.text),
-    ["Open tasks"],
-  );
-  assert.equal(
-    en.reply_markup.keyboard[0][0].web_app.url,
-    menu.reply_markup.keyboard[0][0].web_app.url,
-  );
+  assert.deepEqual(en.reply_markup, {remove_keyboard:true});
   assert.equal(
     (await send(10, "Open tasks")).reply_markup.inline_keyboard[0][0].text,
     "Open tasks",
@@ -534,7 +520,7 @@ test("one task message gets one short reply, including on an existing v36 chat",
   db.close();
 });
 
-test("v37 navigation installs a single Mini App key without capturing a task", async () => {
+test("v37 navigation removes the legacy keyboard without capturing a task", async () => {
   const { db, DB } = testDatabase();
   const { POST } = await loadWorker(
     "app/api/telegram/webhook/route.ts",
@@ -559,7 +545,7 @@ test("v37 navigation installs a single Mini App key without capturing a task", a
     const body = await res.text();
     return body ? JSON.parse(body) : null;
   }
-  const links = new Set();
+
   for (const [id, text] of [
     "Обзор",
     "Что дальше?",
@@ -571,16 +557,11 @@ test("v37 navigation installs a single Mini App key without capturing a task", a
       "insert into chat_preferences (user_id, menu_version, language) values (?,3,?)",
     ).run("tg:" + chat, id < 2 ? "ru" : "en");
     const { reply_markup: markup } = await post(chat, { text });
-    assert.equal(markup.is_persistent, true);
-    assert.deepEqual(
-      markup.keyboard.map((row) => row.map((key) => key.text)),
-      [[id < 2 ? "Открыть задачи" : "Open tasks"]],
-    );
-    links.add(markup.keyboard[0][0].web_app.url);
+    assert.deepEqual(markup, {remove_keyboard:true});
     const { reply_markup: next } = await post(chat, { text: "/next" });
     assert.equal(next.inline_keyboard.flat().length, 3);
   }
-  assert.equal(links.size, 4);
+
   const action = { web_app_data: { data: "doonext:open" } };
   const signedLaunch = await post(101, action);
   assert.equal(signedLaunch.chat_id, 101);
