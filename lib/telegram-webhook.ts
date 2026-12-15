@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 
 export const siteUrl =
   "https://telegram-zadachi-vlad-2026.vladongold.chatgpt.site/";
+export const tasksMenu = { type: "web_app", text: "Задачи", web_app: { url: siteUrl } };
 const webhookUrl = siteUrl + "api/telegram/webhook";
 let lastChecked = 0;
 
@@ -72,12 +73,26 @@ async function setupMenu(token: string) {
     if (!data.ok || !data.result) throw new Error("Menu configuration failed");
     return data.result;
   }
-  const [old, about, menu] = await Promise.all([
+  const menu = await call<typeof tasksMenu>("getChatMenuButton");
+  const main = tasksMenu;
+  if (
+    menu.type !== "web_app" ||
+    menu.web_app?.url.replace(/\/?$/, "/") !== siteUrl ||
+    menu.text !== main.text
+  ) {
+    await call("setChatMenuButton", { menu_button: main });
+    const verified = await call<typeof main>("getChatMenuButton");
+    if (
+      verified.type !== "web_app" ||
+      verified.web_app?.url.replace(/\/?$/, "/") !== siteUrl ||
+      verified.text !== main.text
+    )
+      throw new Error("Failed to verify bot menu");
+    console.info("Doonext Mini App button verified");
+  }
+  const [old, about] = await Promise.all([
     call<{ command: string; description: string }[]>("getMyCommands"),
     call<{ description: string }>("getMyDescription"),
-    call<{ type: string; text?: string; web_app?: { url: string } }>(
-      "getChatMenuButton",
-    ),
   ]);
   const managed = new Set([
     "start",
@@ -97,7 +112,7 @@ async function setupMenu(token: string) {
     "ru",
   ]);
   const commands = [
-    { command: "menu", description: "Вернуть кнопку «Открыть задачи»" },
+    { command: "menu", description: "Восстановить кнопку «Задачи»" },
     { command: "settings", description: "Напоминания и язык" },
     ...old.filter((c) => !managed.has(c.command)),
   ];
@@ -116,22 +131,6 @@ async function setupMenu(token: string) {
     )
       throw new Error("Failed to verify bot commands");
     console.info("Doonext commands verified · " + verified.length);
-  }
-  const main = { type: "web_app", text: "Задачи", web_app: { url: siteUrl } };
-  if (
-    menu.type !== "web_app" ||
-    (menu.web_app?.url.replace(/\/?$/, "/") === siteUrl &&
-      menu.text !== main.text)
-  ) {
-    await call("setChatMenuButton", { menu_button: main });
-    const verified = await call<typeof main>("getChatMenuButton");
-    if (
-      verified.type !== "web_app" ||
-      verified.web_app?.url.replace(/\/?$/, "/") !== siteUrl ||
-      verified.text !== main.text
-    )
-      throw new Error("Failed to verify bot menu");
-    console.info("Doonext Mini App button verified");
   }
   if (!about.description)
     await call("setMyDescription", {

@@ -2,7 +2,7 @@
 
 [Android 0.4 · Автономная версия и сборка APK](android/README.md)
 
-Нажми **Открыть задачи** под полем ввода в Telegram. Удерживай задачу, чтобы перенести срок. Если задание уже в переписке, просто перешли его боту.
+Нажми **Задачи** рядом с полем ввода в Telegram. Удерживай задачу, чтобы перенести срок. Если задание уже в переписке, просто перешли его боту.
 
 [Открыть в Telegram](https://t.me/tasks_planner29_bot) · [Этапы разработки](CHANGELOG.md) · [План](docs/telegram-plan.md) · [Run locally](docs/operations.md)
 
@@ -17,12 +17,10 @@
 3. Остановился на середине? Ответь на карточку `12/30` или `заметка: проверить график на слайде 8`. В разделе **Ещё → Прогресс** есть кнопки для тех же действий.
 4. Срок продлили? Ответь на карточку `на пятницу` и подтверди перенос. **Ещё → Пауза до завтра** убирает дело из рекомендаций до завтра и сохраняет срок.
 
-Если клавиатура свёрнута, нажми **Задачи** рядом с полем ввода. На новом устройстве эта кнопка также поможет войти, если Mini App попросит подтвердить аккаунт.
-
-Видишь старые кнопки **Обзор** и **Что дальше?** Нажми любую из них или отправь `/menu`, чтобы обновить клавиатуру. Напоминания и язык доступны через `/settings`. [Открыть в браузере](https://telegram-zadachi-vlad-2026.vladongold.chatgpt.site/).
+Если кнопка не видна, отправь `/menu`, чтобы восстановить её, или `/app`, чтобы открыть задачи из сообщения. Напоминания и язык доступны через `/settings`. [Открыть в браузере](https://telegram-zadachi-vlad-2026.vladongold.chatgpt.site/).
 
 Даты в чате считаются по Москве. Бот работает в личной переписке. Голосовое или фото сохраняется как дело со ссылкой на исходное сообщение внутри системы. Распознавания речи и текста на фото пока нет. Разбор сообщений работает без платных API.
 
 ## English
 
-[Open Doonext](https://t.me/tasks_planner29_bot) and send `/en`. Tap **Open tasks** to see the list. If prompted, open **Задачи** beside the message field once to sign in. Forward an assignment or type `Call tomorrow at 17:00`. Send `I have 30 minutes` for a single step. Reply with `12/30` or `note: check slide 8` to resume later. Bot deadlines use Moscow time.
+[Open Doonext](https://t.me/tasks_planner29_bot) and send `/en`. Tap **Задачи** beside the message field or send `/app`. Forward an assignment or type `Call tomorrow at 17:00`. Send `I have 30 minutes` for a single step. Reply with `12/30` or `note: check slide 8` to resume later. Bot deadlines use Moscow time.

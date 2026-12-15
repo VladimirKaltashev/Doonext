@@ -1,6 +1,6 @@
 import { agenda, suggest, upcoming, type Item } from "./next-task";
 import { quickDueDate } from "./bot-task-dates";
-import { b, keyboard, type Rows } from "./chat-ui";
+import { b, menuHint, removeKeyboard, type Rows } from "./chat-ui";
 
 export const clip = (s: string, n = 40) =>
   Array.from(s).length > n
@@ -96,8 +96,8 @@ export function view(chat: number, en: boolean, edit?: number) {
       return Response.json({
         method: "sendMessage",
         chat_id: chat,
-        text: [title, ...lines].join("\n"),
-        reply_markup: await keyboard(chat, en),
+        text: [title, ...lines, "", menuHint(en)].join("\n"),
+        reply_markup: removeKeyboard,
       });
     const rows = tasks.map((t, i) => [b(lines[i], "d:open:" + t.id)]);
     return render(title, [
