@@ -10,7 +10,7 @@ import {
 import { proposedSteps, type Item } from "./next-task";
 import { deleteTask, updateTask } from "./tasks";
 import { widgetHtml, widgetData } from "./chat-widget";
-import { b, keyboard, telegram, type Rows } from "./chat-ui";
+import { b, removeKeyboard, telegram, type Rows } from "./chat-ui";
 import { clip, view } from "./chat-views";
 import { siteUrl } from "./telegram-webhook";
 import { commands, taskInput } from "./chat-input";
@@ -67,7 +67,7 @@ export async function board(input: Input) {
       method: "sendMessage",
       chat_id: chat,
       text,
-      reply_markup: await keyboard(chat, en),
+      reply_markup: removeKeyboard,
     });
   const children = (id: string) =>
     db
@@ -387,8 +387,8 @@ export async function board(input: Input) {
     if (!input.forward && command.startsWith("/"))
       return home(
         tr(
-          "Нажми «Открыть задачи» или пришли новое дело.",
-          "Tap Open tasks or send a task.",
+          "Нажми «Задачи» рядом с полем ввода или пришли новое дело.",
+          "Tap Задачи or send a task.",
         ),
       );
     if (!input.message || !command)
