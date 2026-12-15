@@ -24,6 +24,13 @@ import { DateChoice } from "../components/date-choice";
 import { CompletionHeatmap } from "../components/completion-heatmap";
 import { TelegramLogin } from "../components/telegram-login";
 
+const themes = [
+  { id: "light", ru: "Светлая", en: "Light" },
+  { id: "dark", ru: "Тёмная", en: "Dark" },
+  { id: "glass", ru: "Glass", en: "Glass" },
+  { id: "auto", ru: "Как в Telegram или на устройстве", en: "Match Telegram or device" },
+] as const;
+
 type TelegramWebApp = {
   initDataUnsafe?: { user?: { language_code?: string } };
   colorScheme?: "light" | "dark";
@@ -803,19 +810,20 @@ export default function Home() {
                   if (e.key === "Escape") setMenu(false);
                 }}
               >
-                <div>
-                  {(["light", "dark", "glass"] as const).map((k) => (
+                <div role="group" aria-label={en ? "Theme" : "Тема"}>
+                  {themes.map(({ id, ...label }) => (
                     <button
-                      key={k}
-                      autoFocus={k === "light"}
-                      aria-pressed={prefs.theme === k}
+                      key={id}
+                      autoFocus={prefs.theme === id}
+                      aria-pressed={prefs.theme === id}
+                      style={id === "auto" ? { gridColumn: "1 / -1" } : undefined}
                       onClick={() => {
-                        update({ theme: k, seen: true });
+                        update({ theme: id, seen: true });
                         setMenu(false);
                       }}
                     >
-                      <i className={k} />
-                      {k[0].toUpperCase() + k.slice(1)}
+                      <i className={id} aria-hidden="true" />
+                      {label[prefs.language]}
                     </button>
                   ))}
                 </div>
