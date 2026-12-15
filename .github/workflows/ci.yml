@@ -1,18 +1,11 @@
-name: Check and package
-
+name: Doonext CI and release
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: ['**']
   workflow_dispatch:
-
 permissions:
   contents: read
-
-concurrency:
-  group: check-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -23,26 +16,115 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-      - name: Install locked dependencies
-        run: npm ci --include=dev --no-audit --no-fund
-      - name: Unit tests
-        run: npm test
-      - name: Lint
-        run: npm run lint
-      - name: Database migrations
-        run: npm run db:check
-      - name: Production build
-        run: npm run build
-      - name: TypeScript
-        run: npm run typecheck
+      - run: npm ci --include=dev --no-audit --no-fund
+      - run: npm test
+      - run: npm run lint
+      - run: npm run db:check
+      - run: npm run build
+      - run: npm run typecheck
+      - name: Test both Mini App entrances and cold login
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/browser" --no-audit --no-fund playwright-core@1.56.1
+          npm start -- --port 8793 > "$RUNNER_TEMP/worker.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          curl -fsS --retry 12 --retry-all-errors --retry-delay 2 --max-time 10 http://127.0.0.1:8793/ >/dev/null || { cat "$RUNNER_TEMP/worker.log"; exit 1; }
+          cd "$RUNNER_TEMP/browser"
+          CHROME="$(command -v google-chrome)" node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { chromium } from 'playwright-core';
+          const baseURL = 'http://127.0.0.1:8793';
+          const res = await fetch(baseURL + '/api/tasks');
+          assert.equal(res.status, 401);
+          assert.ok((await res.json()).error);
+          const browser = await chromium.launch({ executablePath: process.env.CHROME });
+          try {
+            for (const path of ['/', '/?keyboard=ci']) {
+              const page = await browser.newPage({baseURL, viewport:{width:375,height:740}});
+              const errors = [];
+              page.on('pageerror', e => errors.push(e.message));
+              await page.route('https://telegram.org/js/telegram-web-app.js*', route =>
+                route.fulfill({contentType:'application/javascript', body:
+                  'window.Telegram={WebApp:{initData:"fixture",ready(){window.didReady=true},expand(){}}}'}));
+              await page.route('**/api/tasks', route => route.fulfill({json:{tasks:[]}}));
+              const request = page.waitForRequest('**/api/tasks');
+              assert.ok((await page.goto(path)).ok());
+              const headers = (await request).headers();
+              assert.equal(headers['x-telegram-init-data'], 'fixture');
+              assert.equal(headers['x-doonext-keyboard'], path === '/' ? undefined : 'ci');
+              await page.waitForFunction(() => window.didReady && !/Загрузка…|Loading…/.test(document.body.innerText));
+              assert.ok((await page.locator('body').innerText()).trim());
+              assert.deepEqual(errors, []);
+              await page.close();
+            }
+            const cold = await browser.newPage({baseURL, viewport:{width:375,height:740}});
+            await cold.route('https://telegram.org/js/telegram-web-app.js*', route =>
+              route.fulfill({contentType:'application/javascript', body:
+                'window.Telegram={WebApp:{initData:"",platform:"android",ready(){},sendData(data){window.sent=data}}}'}));
+            const denied = cold.waitForResponse('**/api/tasks');
+            await cold.goto('/?keyboard=ci');
+            assert.equal((await denied).status(), 401);
+            await cold.locator('.login-box button').click({timeout:10000});
+            assert.equal(await cold.evaluate(() => window.sent), 'doonext:open');
+          } finally { await browser.close(); }
+          JS
       - name: Package verified build
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: tar -czf doonext-build.tar.gz dist .openai/hosting.json drizzle
-      - name: Save build artifact
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: |
+          git archive --format=tar.gz -o source.tar.gz "$GITHUB_SHA"
+          echo "$GITHUB_SHA" > REVISION
+          tar -czf doonext-build.tar.gz dist .openai/hosting.json drizzle REVISION source.tar.gz
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         with:
           name: doonext-build-${{ github.sha }}
           path: doonext-build.tar.gz
           if-no-files-found: error
           retention-days: 14
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build and exercise Android preview
+        working-directory: android
+        run: |
+          set -euo pipefail
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          npm ci --ignore-scripts --no-audit --no-fund
+          export KEYSTORE="$RUNNER_TEMP/test.p12"
+          export PASS="$(openssl rand -hex 20)"
+          keytool -genkeypair -keystore "$KEYSTORE" -storepass:env PASS -keypass:env PASS -alias preview -keyalg RSA -validity 7 -dname "CN=CI"
+          sh build.sh
+          node test.mjs
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        with:
+          name: android-test-${{ github.sha }}
+          path: android/build/*.apk
+          if-no-files-found: error
+          retention-days: 7
+  release:
+    needs: [verify, android]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: doonext-build-${{ github.sha }}
+      - name: Verify release candidate
+        run: |
+          test "$(tar -xOzf doonext-build.tar.gz REVISION)" = "$GITHUB_SHA"
+          tar -xOzf doonext-build.tar.gz source.tar.gz | gzip -dc > source.tar
+          git get-tar-commit-id < source.tar | grep -Fx "$GITHUB_SHA"
+          sha256sum doonext-build.tar.gz >> "$GITHUB_STEP_SUMMARY"
+
