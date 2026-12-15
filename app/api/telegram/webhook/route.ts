@@ -14,11 +14,12 @@ import {
 } from "../../../../lib/bot-task-dates";
 import {
   languageFor,
-  keyboard,
+  removeKeyboard,
   menuLanguage,
   navigationFor,
   telegram,
 } from "../../../../lib/chat-ui";
+import { tasksMenu } from "../../../../lib/telegram-webhook";
 import { board } from "../../../../lib/chat-board";
 import { createTask } from "../../../../lib/tasks";
 
@@ -107,7 +108,7 @@ async function send(chatId: number, text: string, replyMarkup?: object) {
     method: "sendMessage",
     chat_id: chatId,
     text,
-    reply_markup: replyMarkup ?? (await keyboard(chatId, false)),
+    reply_markup: replyMarkup ?? removeKeyboard,
   });
 }
 
@@ -586,7 +587,7 @@ export async function POST(request: Request) {
         chat_id: callback.from.id,
         text: en ? "Language changed to English." : "Выбран русский язык.",
         disable_notification: true,
-        reply_markup: await keyboard(callback.from.id, en),
+        reply_markup: removeKeyboard,
       }).catch(() => {});
       return settingsMessage(
         callback.from.id,
@@ -697,6 +698,18 @@ export async function POST(request: Request) {
       !!message.text &&
       !message.forward_origin &&
       /^\/(start|menu|help|en|ru)(?:@\w+)?(?:\s|$)/.exec(command)?.[1];
+    if (start === "menu" || start === "start" ||
+        (!message.forward_origin && /^\/app(?:@\w+)?(?:\s|$)/.test(message.text ?? ""))) {
+      // Install the shared button before dropping a potentially working override.
+      try {
+        await telegram("setChatMenuButton", { menu_button: tasksMenu });
+        await telegram("setChatMenuButton", {
+          chat_id: chat, menu_button: { type: "default" },
+        });
+      } catch {
+        console.warn("Could not restore Telegram tasks menu");
+      }
+    }
     if (start) {
       const en = await menuLanguage(
         chat,
@@ -706,7 +719,7 @@ export async function POST(request: Request) {
         return send(
           chat,
           en ? "Language changed to English." : "Выбран русский язык.",
-          await keyboard(chat, en),
+          removeKeyboard,
         );
       if (start === "help")
         return send(
@@ -714,7 +727,7 @@ export async function POST(request: Request) {
           en
             ? "Forward a message or type “Call tomorrow at 17:00”. Times are in Moscow."
             : "Перешли сообщение или напиши «Завтра в 17 созвон». Время московское.",
-          await keyboard(chat, en),
+          removeKeyboard,
         );
       return await board({ chat, en, action: "d:home" });
     }
@@ -742,7 +755,7 @@ export async function POST(request: Request) {
           en
             ? "Cancelled. Your tasks are unchanged."
             : "Ввод отменён. Дела остались на месте.",
-          await keyboard(chat, en),
+          removeKeyboard,
         );
       }
       if (!message.reply_to_message && parseChatDate(command)) {
