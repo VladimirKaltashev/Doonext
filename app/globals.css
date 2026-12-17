@@ -242,16 +242,10 @@ button:active{scale:.97}
 .mobile-advanced-toggle{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:44px;color:var(--muted);font-weight:500}
 .advanced-fields[data-open=false]{display:none}
 @media(max-width:560px){.modal{border-radius:25px 25px 0 0;padding-bottom:calc(19px + env(safe-area-inset-bottom))}}
-[data-theme=dark] .headingMenu{font-size:31px;font-weight:550}
-[data-theme=dark] .bucket.today{padding:0;margin-inline:0;background:none;box-shadow:none;border:0}
-[data-theme=dark] .bucket h2{font-size:13px;letter-spacing:1.2px;text-transform:uppercase;color:var(--muted)}
-[data-theme=dark] .bucket h2.today,[data-theme=dark] .today .timeButton{color:var(--accent)}
-[data-theme=dark] h2 i,[data-theme=glass] h2 i{display:none}
-[data-theme=dark] .timeButton{order:-1;width:56px;justify-content:flex-start;flex-direction:column;align-items:flex-start;justify-content:center}
-[data-theme=dark] .task-block{border:0}
-[data-theme=dark] .check-button{border-radius:6px;width:17px;height:17px;margin:0 6px;border-color:#81858b}
-[data-theme=dark] .check-button:before{position:absolute;content:"";top:calc(100% + 6px);height:35px;width:1px;left:50%;background:var(--line)}
-[data-theme=dark] .task-block:last-child>.gesture-wrap .check-button:before{display:none}
+[data-theme=dark] .bucket.today{background:linear-gradient(155deg,#202520,#191b1c 50%);border-color:var(--line);box-shadow:0 8px 24px #0003}
+[data-theme=dark] .check-button{border-color:#81858b}
+[data-theme=dark] .check-button.checked{border-color:var(--accent)}
+[data-theme=glass] h2 i{display:none}
 [data-theme=dark] .dock .history,[data-theme=dark] .modal,[data-theme=dark] .quick{background:#1e2022}
 .aurora{display:none}
 [data-theme=glass] .aurora{display:block;position:fixed;z-index:-1}
