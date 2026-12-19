@@ -81,12 +81,25 @@ export async function board(input: Input) {
     updateTask(userId, id, { completed: true, inProgress: false });
   // Capture is complete before any buttons appear. No extra Telegram message or
   // project/notification queries are required for an ordinary new task.
+  const openApp = {
+    text: tr("Открыть задачи", "Open tasks"),
+    web_app: { url: siteUrl },
+  };
+  function saved(t: Item) {
+    if (t.completed) return card(t);
+    return render(
+      [tr("✅ Задача сохранена", "✅ Task saved"), t.title,
+       t.dueDate ? label(t) : tr("Без срока", "No deadline")].join("\n"),
+      [[b(tr("Изменить", "Edit"), "d:details:" + t.id), openApp]],
+    );
+  }
+
   function receipt(t: Item) {
     if (t.completed) return card(t);
     const act = (name: string, key: string) => b(name, "d:" + key + ":" + t.id);
     const steps = proposedSteps(t.sourceText || t.title);
     const when = label(t);
-    const summary = [t.title, when].filter(Boolean).join("\n");
+    const summary = [tr("✅ Задача добавлена", "✅ Task added"), t.title, when].filter(Boolean).join("\n");
     if (steps.length)
       return render(summary, [
         [
@@ -94,13 +107,7 @@ export async function board(input: Input) {
           act(tr("Срок", "Deadline"), "when"),
         ],
       ]);
-    if (t.dueDate)
-      return render(summary, [
-        [
-          act(tr("Перенести", "Move"), "when"),
-          act(tr("Открыть", "Open"), "details"),
-        ],
-      ]);
+    if (t.dueDate) return saved(t);
     const question =
       /(?:^|\s)(?:сдать|сдача|дз|дедлайн|отчёт|отчет)(?:\s|$)/iu.test(t.title)
         ? tr("Когда сдавать?", "When is it due?")
@@ -109,7 +116,10 @@ export async function board(input: Input) {
       [
         act(tr("Сегодня", "Today"), "todayDue"),
         act(tr("Завтра", "Tomorrow"), "tomorrow"),
+      ],
+      [
         act(tr("Другая дата", "Other date"), "date"),
+        act(tr("Без срока", "No deadline"), "keep"),
       ],
     ]);
   }
@@ -130,7 +140,7 @@ export async function board(input: Input) {
         : t.parentId
           ? tr("\nВсе этапы готовы.", "\nAll steps done.")
           : "";
-      return render(tr("Готово · ", "Done · ") + t.title + summary, [
+      return render(tr("Выполнено · ", "Completed · ") + t.title + summary, [
         [
           act(tr("Вернуть", "Undo"), "undo"),
           next
@@ -174,7 +184,7 @@ export async function board(input: Input) {
     ];
     const primary = pending.length
       ? b(tr("Открыть этап", "Open step"), "d:open:" + pending[0].id)
-      : act(tr("Готово", "Done"), "done");
+      : act(tr("Отметить выполненной", "Mark complete"), "done");
     const secondary = paused
       ? act(tr("Продолжить", "Resume"), "go")
       : t.inProgress
@@ -183,6 +193,8 @@ export async function board(input: Input) {
     const rows: Rows = [
       [
         primary,
+      ],
+      [
         ...(extra.length ? [] : [secondary]),
         act(tr("Ещё", "More"), "more"),
       ],
@@ -270,7 +282,7 @@ export async function board(input: Input) {
         return render(prompts[prompt.mode], [
           [b(tr("Повторить", "Try again"), "d:" + prompt.mode + ":" + t.id)],
         ]);
-      return card(updated);
+      return prompt.mode === "date" ? saved(updated) : card(updated);
     }
   }
   // An explicit reply to a signed-in bot card keeps its task context.
@@ -306,7 +318,7 @@ export async function board(input: Input) {
       moveIntent("move task to " + command)
     ) {
       const updated = await answer(t, "date", command, input.message);
-      if (updated) return card(updated);
+      if (updated) return saved(updated);
     }
     const shift = /^(?:на|перенеси на|move to)\s+(.+)$/iu.exec(command);
     if (shift) {
@@ -597,7 +609,7 @@ export async function board(input: Input) {
       );
       if (!date)
         return card(t, tr("Дата уже прошла.", "This date has passed."));
-      return card(
+      return saved(
         await updateTask(userId, id, {
           dueDate: date,
           dueTime:
@@ -607,10 +619,12 @@ export async function board(input: Input) {
         }),
       );
     }
+    case "keep":
+      return saved(t);
     case "todayDue":
     case "tomorrow":
     case "clear":
-      return card(
+      return saved(
         await updateTask(userId, id, {
           dueDate:
             mode === "clear"

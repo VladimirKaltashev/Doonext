@@ -462,8 +462,8 @@ test("one task message gets one short reply, including on an existing v36 chat",
   const reply = await send(1, input);
   assert.equal(calls.length, 1);
   assert.deepEqual(calls[0][1].reply_markup, {remove_keyboard:true});
-  assert.equal(reply.text, "Сдать ДЗ по английскому\nКогда сдавать?");
-  assert.deepEqual(labels(reply), ["Сегодня", "Завтра", "Другая дата"]);
+  assert.equal(reply.text, "✅ Задача добавлена\nСдать ДЗ по английскому\nКогда сдавать?");
+  assert.deepEqual(labels(reply), ["Сегодня", "Завтра", "Другая дата", "Без срока"]);
   assert.equal(
     db.prepare("select source_text from tasks").get().source_text,
     input,
@@ -473,12 +473,14 @@ test("one task message gets one short reply, including on an existing v36 chat",
   assert.equal(calls.length, 1);
   assert.deepEqual(calls[0][1].reply_markup, {remove_keyboard:true});
   assert.match(dated.text, /Отправить письмо\nЗавтра · 17:00/);
-  assert.deepEqual(labels(dated), ["Перенести", "Открыть"]);
+  assert.deepEqual(labels(dated), ["Изменить", "Открыть задачи"]);
   const changed = await tap(keys(reply)[1].callback_data);
   assert.equal(changed.method, "editMessageText");
-  assert.deepEqual(labels(changed), ["Готово", "Срок", "Ещё"]);
+  assert.deepEqual(labels(changed), ["Изменить", "Открыть задачи"]);
   assert.match(changed.text, /Завтра/);
-  const more = await tap(keys(changed)[2].callback_data);
+  const details = await tap(keys(changed)[0].callback_data);
+  assert.equal(labels(details)[0], "Отметить выполненной");
+  const more = await tap(keys(details)[2].callback_data);
   assert.ok(labels(more).includes("Прогресс"));
   const undated = await send(3, "Купить молоко");
   const card = await send(4, "Сегодня", {
@@ -496,6 +498,16 @@ test("one task message gets one short reply, including on an existing v36 chat",
     /Завтра · 14:30/,
   );
   assert.equal(db.prepare("select count(*) n from tasks").get().n, 4);
+  for (const [index, title] of ["Контрольная по истории", "Контрольная по английскому 4й модуль", "Без даты"].entries()) {
+    const added = await send(100 + index, title);
+    const result = await tap(keys(added)[index === 2 ? 3 : 1].callback_data);
+    assert.match(result.text, /Задача сохранена/);
+    assert.ok(keys(result)[1].web_app.url.startsWith("https://"));
+    assert.ok(!keys(result).some(button => button.callback_data?.startsWith("d:done:")));
+    const row = db.prepare("select completed, due_date from tasks where title=?").get(title);
+    assert.equal(row.completed, 0);
+    assert.equal(row.due_date, index === 2 ? null : new Date(Date.now() + 27 * 3600000).toISOString().slice(0, 10));
+  }
   const menu = await send(7, "/menu");
   assert.deepEqual(menu.reply_markup, {remove_keyboard:true});
   assert.equal(
@@ -516,6 +528,7 @@ test("one task message gets one short reply, including on an existing v36 chat",
     "Today",
     "Tomorrow",
     "Other date",
+    "No deadline",
   ]);
   db.close();
 });

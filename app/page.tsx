@@ -209,8 +209,11 @@ export default function Home() {
   const [deleting, setDeleting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
-  const refresh = useCallback(async () => {
+  const refreshing = useRef(false);
+  const refresh = useCallback(async (background = false) => {
+    if (background && refreshing.current) return;
     if (pending.current.size) return;
+    refreshing.current = true;
     const version = ++refreshVersion.current;
     try {
       const response = await fetch("/api/tasks", {
@@ -234,9 +237,9 @@ export default function Home() {
       setRule(data.reminderScope);
       setCanImport(Boolean(data.canImport));
       setSignin(false);
-      setError("");
+      if (!background) setError("");
     } catch (e) {
-      if (version !== refreshVersion.current) return;
+      if (background || version !== refreshVersion.current) return;
       setError(
         !en && e instanceof Error
           ? e.message
@@ -245,7 +248,10 @@ export default function Home() {
             : "Не удалось загрузить задачи",
       );
     } finally {
-      if (version === refreshVersion.current) setLoading(false);
+      if (version === refreshVersion.current) {
+        refreshing.current = false;
+        setLoading(false);
+      }
     }
   }, [en]);
   useEffect(() => {
@@ -290,6 +296,20 @@ export default function Home() {
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [refresh, ready]);
+  useEffect(() => {
+    if (!ready || signin || saving || loading) return;
+    const sync = () => {
+      if (document.visibilityState === "visible") void refresh(true);
+    };
+    const timer = window.setInterval(sync, 15_000);
+    window.addEventListener("focus", sync);
+    window.addEventListener("online", sync);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", sync);
+      window.removeEventListener("online", sync);
+    };
+  }, [ready, signin, saving, loading, refresh]);
   const openNew = (parent = "") => {
     setEditing(null);
     setAlarm("auto");
@@ -463,6 +483,7 @@ export default function Home() {
       setDoneHere((ids) => [...ids, task.id]);
     pending.current.add(task.id);
     refreshVersion.current++;
+    refreshing.current = false;
     setTasks((current) =>
       current.map((item) =>
         item.id === task.id

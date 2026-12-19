@@ -10,7 +10,7 @@ export const b = (text: string, callback_data: string) => ({
   text,
   callback_data,
 });
-export type Rows = ReturnType<typeof b>[][];
+export type Rows = (ReturnType<typeof b> | { text: string; web_app: { url: string } })[][];
 export const removeKeyboard = { remove_keyboard: true };
 export const menuHint = (en: boolean) => en
   ? "Tap Задачи beside the message field to open your tasks. Shortcut: /app"
