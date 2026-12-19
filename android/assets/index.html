@@ -875,10 +875,10 @@
           );
         let result = "";
         for (let [name, filter] of [
+          ["Срок прошёл", (t) => t.day < 0],
           ["Сегодня", (t) => t.day === 0],
           ["Завтра", (t) => t.day === 1],
-          ["Позже", (t) => t.day > 1],["Срок прошёл", (t) => t.day < 0],
-
+          ["Позже", (t) => t.day > 1],
         ]) {
           const items = sorted.filter(filter);
           if (items.length)

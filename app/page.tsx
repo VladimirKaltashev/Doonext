@@ -185,7 +185,7 @@ export default function Home() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const pending = useRef(new Set<string>());
   const refreshVersion = useRef(0);
-  const [showOverdue, setShowOverdue] = useState(false);
+  const [showOverdue, setShowOverdue] = useState(true);
   const [loading, setLoading] = useState(true);
   const [signin, setSignin] = useState(false);
   const [canImport, setCanImport] = useState(false);
@@ -602,6 +602,13 @@ export default function Home() {
   );
   const buckets = [
     {
+      name: en ? "Overdue" : "Срок прошёл",
+      tone: "late",
+      items: visible.filter(
+        (t) => effectiveDate(t) && effectiveDate(t)! < current,
+      ),
+    },
+    {
       name: en ? "Today" : "Сегодня",
       tone: "today",
       items: visible.filter((t) => effectiveDate(t) === current),
@@ -620,13 +627,6 @@ export default function Home() {
       name: en ? "No deadline" : "Без срока",
       tone: "none",
       items: visible.filter((t) => !effectiveDate(t)),
-    },
-    {
-      name: en ? "Overdue" : "Срок прошёл",
-      tone: "late",
-      items: visible.filter(
-        (t) => effectiveDate(t) && effectiveDate(t)! < current,
-      ),
     },
     { name: en ? "Paused" : "На паузе", tone: "paused", items: paused },
   ];
